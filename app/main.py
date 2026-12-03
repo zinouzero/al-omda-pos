@@ -4,7 +4,9 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize
-from PySide6.QtGui import QFont, QIcon
+from PySide6.QtGui import QFont, QIcon, QTextDocument
+from PySide6.QtPrintSupport import QPrinter, QPrintDialog
+import html
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
@@ -68,7 +70,7 @@ class ProductDialog(QDialog):
 
 class MainWindow(QMainWindow):
     def __init__(self,db):
-        super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None
+        super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
         self.setWindowTitle(db.setting("restaurant_name","العمدة شاورما")+" — POS"); self.resize(1360,820); self.setMinimumSize(1050,650)
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
@@ -110,6 +112,7 @@ class MainWindow(QMainWindow):
         cl.addLayout(controls)
         self.total_label=QLabel("0.00 DA"); self.total_label.setObjectName("total"); cl.addWidget(self.total_label)
         self.checkout=QPushButton(self.tr("تأكيد البيع","Confirm sale")); self.checkout.setObjectName("primary"); self.checkout.clicked.connect(self.confirm_sale); cl.addWidget(self.checkout)
+        self.print_receipt_btn=QPushButton(self.tr("طباعة آخر وصل","Print last receipt")); self.print_receipt_btn.setEnabled(False); self.print_receipt_btn.clicked.connect(self.print_last_receipt); cl.addWidget(self.print_receipt_btn)
         clear=QPushButton(self.tr("إفراغ الطلب","Clear order")); clear.clicked.connect(self.clear_cart); cl.addWidget(clear)
         row.addWidget(cartpanel,2); return page
 
@@ -241,7 +244,35 @@ class MainWindow(QMainWindow):
         total=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
         answer=QMessageBox.question(self,"Confirm",self.tr(f"تأكيد بيع بقيمة {money(total)}؟",f"Confirm sale for {money(total)}?"))
         if answer==QMessageBox.Yes:
-            self.db.add_sale(s["id"],list(self.cart.values()));self.clear_cart();self.refresh_daily_stats();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+            sale_id=self.db.add_sale(s["id"],list(self.cart.values()));self.last_sale_id=sale_id;self.print_receipt_btn.setEnabled(True);self.clear_cart();self.refresh_daily_stats();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+    def print_last_receipt(self):
+        if not self.last_sale_id:
+            return
+        details=self.db.sale_details(self.last_sale_id)
+        if not details:
+            QMessageBox.warning(self,"Receipt",self.tr("الوصل غير موجود","Receipt not found"))
+            return
+        sale=details["sale"]
+        rows="".join(
+            f"<tr><td>{html.escape(item['product_name'])}</td><td>{item['quantity']}</td><td>{money(item['line_total_cents'])}</td></tr>"
+            for item in details["items"]
+        )
+        document=QTextDocument()
+        document.setHtml(
+            "<html><body style='font-family:Arial;text-align:center'>"
+            f"<h2>{html.escape(details['restaurant_name'])}</h2>"
+            f"<p>{html.escape(sale['created_at'])} · #{sale['id']}</p>"
+            "<table width='100%' cellspacing='5'><tr><th>Product</th><th>Qty</th><th>Total</th></tr>"
+            f"{rows}</table><hr>"
+            f"<h3>{self.tr('المجموع','TOTAL')}: {money(sale['total_cents'])}</h3>"
+            f"<p>{self.tr('شكراً لزيارتكم','Thank you for your visit')}</p>"
+            "</body></html>"
+        )
+        printer=QPrinter(QPrinter.HighResolution)
+        dialog=QPrintDialog(printer,self)
+        if dialog.exec()==QPrintDialog.Accepted:
+            document.print(printer)
+
     def add_expense(self):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
