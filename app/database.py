@@ -86,7 +86,31 @@ class Database:
             q+=" ORDER BY p.id DESC"
             return c.execute(q,() if category_id is None else (category_id,)).fetchall()
     def add_category(self,ar,en):
-        with self.connect() as c: c.execute("INSERT INTO categories(name_ar,name_en) VALUES(?,?)",(ar,en))
+        ar=str(ar).strip();en=str(en).strip()
+        if not ar:
+            raise ValueError("category_name_required")
+        with self.connect() as c:
+            c.execute("INSERT INTO categories(name_ar,name_en) VALUES(?,?)",(ar,en))
+
+    def update_category(self,cid,ar,en):
+        ar=str(ar).strip();en=str(en).strip()
+        if not ar:
+            raise ValueError("category_name_required")
+        with self.connect() as c:
+            cur=c.execute("UPDATE categories SET name_ar=?,name_en=? WHERE id=? AND active=1",(ar,en,cid))
+            if cur.rowcount!=1:
+                raise ValueError("category_not_found")
+
+    def deactivate_category(self,cid):
+        with self.connect() as c:
+            active_products=c.execute(
+                "SELECT COUNT(*) FROM products WHERE category_id=? AND active=1",(cid,)
+            ).fetchone()[0]
+            if active_products:
+                raise ValueError("category_has_active_products")
+            cur=c.execute("UPDATE categories SET active=0 WHERE id=? AND active=1",(cid,))
+            if cur.rowcount!=1:
+                raise ValueError("category_not_found")
     def save_product(self,pid,cid,ar,en,price,image=""):
         ar=str(ar).strip()
         en=str(en).strip()
