@@ -19,7 +19,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
     def test_pin_storage_uses_salted_pbkdf2_and_supports_legacy_upgrade(self):
         stored = self.db.setting("cashier_pin_hash")
         self.assertTrue(stored.startswith("pbkdf2_sha256$"))
-        self.assertNotEqual(stored, self.db.setting("cashier_pin_hash"))
+        self.assertEqual(len(stored.split("$")[1]), 32)
         with self.db.connect() as con:
             con.execute("UPDATE settings SET value=? WHERE key='cashier_pin_hash'",
                         (__import__("hashlib").sha256(b"2468").hexdigest(),))
