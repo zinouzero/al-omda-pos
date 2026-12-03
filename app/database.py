@@ -11,6 +11,11 @@ DB_PATH = APP_DIR / "al_omda_pos.sqlite3"
 def now_iso() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
+def hash_pin(pin: str) -> str:
+    salt=os.urandom(16)
+    digest=hashlib.pbkdf2_hmac("sha256",pin.encode("utf-8"),salt,310000)
+    return "pbkdf2_sha256$"+salt.hex()+"$"+digest.hex()
+
 class Database:
     def __init__(self, path: Path = DB_PATH):
         self.path = Path(path)
@@ -38,7 +43,7 @@ class Database:
             CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT,session_id INTEGER NOT NULL REFERENCES sessions(id),created_at TEXT NOT NULL,category TEXT NOT NULL,amount_cents INTEGER NOT NULL CHECK(amount_cents>0),note TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL,action TEXT NOT NULL,details TEXT NOT NULL);
             """)
-            for k,v in {"restaurant_name":"العمدة شاورما","language":"ar","cashier_pin_hash":hashlib.sha256(b"1234").hexdigest()}.items():
+            for k,v in {"restaurant_name":"العمدة شاورما","language":"ar","cashier_pin_hash":hash_pin("1234")}.items():
                 con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(k,v))
             if con.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
                 con.executemany("INSERT INTO categories(name_ar,name_en) VALUES(?,?)",[
@@ -53,9 +58,24 @@ class Database:
         with self.connect() as c:
             c.execute("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",(key,value))
     def verify_pin(self,pin):
-        return hashlib.sha256(pin.encode()).hexdigest()==self.setting("cashier_pin_hash")
+        stored=self.setting("cashier_pin_hash")
+        if stored.startswith("pbkdf2_sha256$"):
+            try:
+                _,salt_hex,digest_hex=stored.split("$",2)
+                actual=hashlib.pbkdf2_hmac("sha256",pin.encode("utf-8"),bytes.fromhex(salt_hex),310000).hex()
+                return hashlib.compare_digest(actual,digest_hex)
+            except (ValueError,TypeError):
+                return False
+        # Upgrade databases created by the early prototype's unsalted SHA-256 PIN.
+        legacy=hashlib.sha256(pin.encode("utf-8")).hexdigest()
+        if hashlib.compare_digest(legacy,stored):
+            self.change_pin(pin)
+            return True
+        return False
     def change_pin(self,pin):
-        self.set_setting("cashier_pin_hash",hashlib.sha256(pin.encode()).hexdigest())
+        if not isinstance(pin,str) or len(pin)<4 or len(pin)>12:
+            raise ValueError("invalid_pin")
+        self.set_setting("cashier_pin_hash",hash_pin(pin))
     def categories(self):
         with self.connect() as c:
             return c.execute("SELECT * FROM categories WHERE active=1 ORDER BY sort_order,id").fetchall()
