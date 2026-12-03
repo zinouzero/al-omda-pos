@@ -133,6 +133,14 @@ class Database:
             c.execute("UPDATE sessions SET closed_at=?,expected_cash_cents=?,counted_cash_cents=?,variance_cents=?,status='closed' WHERE id=? AND status='open'",(now_iso(),t["expected"],counted,variance,sid))
             c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"session_closed",f"session_id={sid};expected={t['expected']};counted={counted};variance={variance}"))
         return {**t,"counted":counted,"variance":variance}
+    def sale_details(self,sale_id):
+        with self.connect() as c:
+            sale=c.execute("SELECT * FROM sales WHERE id=?",(sale_id,)).fetchone()
+            if not sale:
+                return None
+            items=c.execute("SELECT product_name,unit_price_cents,quantity,line_total_cents FROM sale_items WHERE sale_id=? ORDER BY id",(sale_id,)).fetchall()
+            return {"sale":sale,"items":items,"restaurant_name":self.setting("restaurant_name","")}
+
     def session_order_count(self,sid):
         with self.connect() as c:
             return c.execute("SELECT COUNT(*) FROM sales WHERE session_id=? AND status='completed'",(sid,)).fetchone()[0]
