@@ -9,7 +9,10 @@ Offline-first Windows point-of-sale application for Al Omda Shawarma.
 - Daily cash session: opening cash, expenses, closing count and variance.
 - Daily, weekly, monthly and yearly reports with archived sessions.
 - Arabic (RTL) and English (LTR).
-- Local SQLite database, backup and restore.
+- Local SQLite database, ZIP backup and restore including product images.
+- Printable receipts for completed sales.
+- Cashier PIN stored using salted PBKDF2; legacy prototype PIN hashes are upgraded after successful login.
+- Critical cash operations recorded in an audit log.
 - No inventory, stock, suppliers, purchasing, online services or electronic payments.
 
 ## Development
@@ -24,7 +27,7 @@ python -m app.main
 
 Default first-run cashier PIN: `1234`. Change it immediately in Settings.
 
-The database is stored in the user's local application data directory, outside the source tree. Back it up regularly.
+The database and managed product images are stored in the user's local application data directory, outside the source tree. Use the ZIP backup option regularly to preserve both.
 
 ## Status
-The initial implementation is under development. A Windows executable must be built and tested on Windows before distribution.
+The application is still under development. GitHub Actions runs database tests, syntax checks, and a Windows packaging workflow. A successful package build is not a substitute for hands-on testing on the restaurant's target PC; do not use it for live cash handling until that acceptance test is completed.
