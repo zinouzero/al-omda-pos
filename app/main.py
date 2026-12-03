@@ -140,6 +140,9 @@ class MainWindow(QMainWindow):
         self.report_text=QLabel(); self.report_text.setObjectName("report"); l.addWidget(self.report_text)
         l.addWidget(QLabel(self.tr("آخر الأيام","Recent sessions")))
         self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels(["Date","Status","Sales","Expenses","Variance"]); self.sessions_table.horizontalHeader().setStretchLastSection(True); l.addWidget(self.sessions_table,1)
+        l.addWidget(QLabel(self.tr("آخر المبيعات","Recent sales")))
+        self.sales_table=QTableWidget(0,4); self.sales_table.setHorizontalHeaderLabels(["ID","Date","Total","Status"]); self.sales_table.horizontalHeader().setStretchLastSection(True); self.sales_table.setSelectionBehavior(QTableWidget.SelectRows); l.addWidget(self.sales_table,1)
+        void_btn=QPushButton(self.tr("إلغاء البيع المحدد","Void selected sale")); void_btn.clicked.connect(self.void_selected_sale); l.addWidget(void_btn)
         self.update_report(); return page
 
     def build_settings(self):
@@ -298,6 +301,32 @@ class MainWindow(QMainWindow):
         for i,x in enumerate(rows):
             vals=[x["business_date"],x["status"],money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
             for j,v in enumerate(vals):self.sessions_table.setItem(i,j,QTableWidgetItem(v))
+        sales=self.db.recent_sales(100);self.sales_table.setRowCount(len(sales))
+        for i,sale in enumerate(sales):
+            vals=[str(sale["id"]),sale["created_at"],money(sale["total_cents"]),sale["status"]]
+            for j,v in enumerate(vals):self.sales_table.setItem(i,j,QTableWidgetItem(v))
+
+    def void_selected_sale(self):
+        row=self.sales_table.currentRow()
+        if row<0:
+            QMessageBox.information(self,"POS",self.tr("اختر عملية بيع أولاً","Select a sale first"));return
+        sale_id=int(self.sales_table.item(row,0).text())
+        reason,ok=QInputDialog.getText(self,"Void sale",self.tr("سبب إلغاء البيع (إجباري)","Reason for voiding (required)"))
+        if not ok:return
+        if not reason.strip():
+            QMessageBox.warning(self,"POS",self.tr("يجب إدخال سبب الإلغاء","A reason is required"));return
+        if QMessageBox.question(self,"Confirm",self.tr("تأكيد إلغاء البيع؟ سيتم استبعاده من حساب الصندوق.","Void this sale? It will be excluded from cash totals."))!=QMessageBox.Yes:return
+        try:
+            amount=self.db.void_sale(sale_id,reason)
+            QMessageBox.information(self,"POS",self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
+            self.update_report();self.refresh_session();self.refresh_daily_stats()
+        except ValueError as exc:
+            messages={
+                "sale_session_not_open":self.tr("يمكن إلغاء مبيعات الجلسة المفتوحة فقط. المبيعات المؤرشفة تبقى محفوظة.","Only sales in the currently open session can be voided."),
+                "sale_not_active":self.tr("عملية البيع ملغاة أو غير نشطة مسبقاً.","This sale is already voided or inactive."),
+                "sale_not_found":self.tr("عملية البيع غير موجودة.","Sale not found.")
+            }
+            QMessageBox.warning(self,"POS",messages.get(str(exc),str(exc)))
     def refresh_product_table(self):
         if not hasattr(self,"product_table"):return
         rows=self.db.products();self.product_table.setRowCount(len(rows))
