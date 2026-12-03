@@ -86,5 +86,17 @@ class DatabaseWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cash_session_not_open"):
             self.db.close_session(session_id, 5000)
 
+    def test_product_image_is_copied_into_managed_app_data(self):
+        category = self.db.categories()[0]
+        original = Path(self.temp.name) / "outside-image.jpg"
+        original.write_bytes(b"test-image")
+        self.db.save_product(None, category["id"], "صورة", "Image", 100, str(original))
+        product = self.db.products(category["id"])[0]
+        stored = Path(product["image_path"])
+        self.assertTrue(stored.exists())
+        self.assertEqual(stored.parent, Path(self.temp.name) / "product_images")
+        original.unlink()
+        self.assertTrue(stored.exists())
+
 if __name__ == "__main__":
     unittest.main()
