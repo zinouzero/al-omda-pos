@@ -154,6 +154,11 @@ class MainWindow(QMainWindow):
         pl.addLayout(actions); self.product_table=QTableWidget(0,4); self.product_table.setHorizontalHeaderLabels(["ID","Arabic","English","Price"]); self.product_table.horizontalHeader().setStretchLastSection(True); pl.addWidget(self.product_table)
         catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف بالعربية"); self.new_cat_en=QLineEdit(); self.new_cat_en.setPlaceholderText("Category name in English"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
         catrow.addWidget(self.new_cat_ar);catrow.addWidget(self.new_cat_en);catrow.addWidget(cb);pl.addLayout(catrow)
+        cat_actions=QHBoxLayout()
+        edit_cat=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"));edit_cat.clicked.connect(self.edit_category)
+        disable_cat=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"));disable_cat.clicked.connect(self.disable_category)
+        cat_actions.addWidget(edit_cat);cat_actions.addWidget(disable_cat);pl.addLayout(cat_actions)
+        self.category_table=QTableWidget(0,3);self.category_table.setHorizontalHeaderLabels(["ID","Arabic","English"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
         tabs.addTab(products,self.tr("المنتجات","Products"))
         general=QWidget(); gl=QVBoxLayout(general)
         self.restaurant_name=QLineEdit(self.db.setting("restaurant_name","العمدة شاورما")); save_name=QPushButton(self.tr("حفظ اسم المطعم","Save restaurant name")); save_name.clicked.connect(self.save_restaurant_name)
@@ -174,7 +179,7 @@ class MainWindow(QMainWindow):
     def show_page(self,key):
         self.stack.setCurrentWidget(self.pages[key])
         for k,b in self.nav_buttons:b.setChecked(k==key)
-        if key=="settings":self.refresh_product_table()
+        if key=="settings":self.refresh_product_table();self.refresh_category_table()
         if key=="reports":self.update_report()
 
     def refresh_session(self):
@@ -350,9 +355,45 @@ class MainWindow(QMainWindow):
             pid=int(self.product_table.item(r,0).text())
             if QMessageBox.question(self,"Confirm",self.tr("تعطيل هذا المنتج؟","Disable this product?"))==QMessageBox.Yes:
                 self.db.deactivate_product(pid);self.refresh_product_table();self.refresh_products()
+    def refresh_category_table(self):
+        if not hasattr(self,"category_table"):return
+        rows=self.db.categories();self.category_table.setRowCount(len(rows))
+        for i,c in enumerate(rows):
+            for j,value in enumerate((str(c["id"]),c["name_ar"],c["name_en"])):
+                self.category_table.setItem(i,j,QTableWidgetItem(value))
+
     def add_category(self):
         ar=self.new_cat_ar.text().strip();en=self.new_cat_en.text().strip()
-        if ar:self.db.add_category(ar,en);self.new_cat_ar.clear();self.new_cat_en.clear();self.refresh_products()
+        if ar:
+            try:
+                self.db.add_category(ar,en);self.new_cat_ar.clear();self.new_cat_en.clear()
+                self.refresh_products();self.refresh_category_table()
+            except Exception as exc:QMessageBox.warning(self,"Category",str(exc))
+
+    def edit_category(self):
+        row=self.category_table.currentRow()
+        if row<0:return
+        cid=int(self.category_table.item(row,0).text())
+        current=next((x for x in self.db.categories() if x["id"]==cid),None)
+        if not current:return
+        ar,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالعربية","Arabic name"),text=current["name_ar"])
+        if not ok:return
+        en,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالإنجليزية","English name"),text=current["name_en"])
+        if not ok:return
+        try:
+            self.db.update_category(cid,ar,en);self.refresh_category_table();self.refresh_products()
+        except ValueError as exc:QMessageBox.warning(self,"Category",str(exc))
+
+    def disable_category(self):
+        row=self.category_table.currentRow()
+        if row<0:return
+        cid=int(self.category_table.item(row,0).text())
+        if QMessageBox.question(self,"Confirm",self.tr("تعطيل الصنف؟ يجب نقل أو تعطيل منتجاته أولاً.","Disable category? Move or disable its products first."))!=QMessageBox.Yes:return
+        try:
+            self.db.deactivate_category(cid);self.refresh_category_table();self.refresh_products()
+        except ValueError as exc:
+            message=self.tr("لا يمكن تعطيل صنف يحتوي منتجات نشطة. انقل المنتجات لصنف آخر أو عطّلها أولاً.","Cannot disable a category with active products. Move or disable them first.")
+            QMessageBox.warning(self,"Category",message)
     def save_restaurant_name(self):
         name=self.restaurant_name.text().strip()
         if name:self.db.set_setting("restaurant_name",name);self.setWindowTitle(name+" — POS");self.brand_label.setText(name);QMessageBox.information(self,"Settings","Saved")
