@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, os, shutil, sqlite3, uuid, tempfile, zipfile
+import hashlib, hmac, os, shutil, sqlite3, uuid, tempfile, zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -63,7 +63,7 @@ class Database:
             try:
                 _,salt_hex,digest_hex=stored.split("$",2)
                 actual=hashlib.pbkdf2_hmac("sha256",pin.encode("utf-8"),bytes.fromhex(salt_hex),310000).hex()
-                return hashlib.compare_digest(actual,digest_hex)
+                return hmac.compare_digest(actual,digest_hex)
             except (ValueError,TypeError):
                 return False
         # Upgrade databases created by the early prototype's unsalted SHA-256 PIN.
