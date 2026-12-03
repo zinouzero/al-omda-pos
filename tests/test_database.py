@@ -56,6 +56,36 @@ class DatabaseWorkflowTests(unittest.TestCase):
             row = con.execute("SELECT product_name,unit_price_cents FROM sale_items").fetchone()
         self.assertEqual((row["product_name"], row["unit_price_cents"]), ("Old", 10000))
 
+    def test_void_sale_requires_reason_and_updates_cash_totals(self):
+        session_id = self.db.open_session(10000)
+        sale_id = self.db.add_sale(session_id, [{
+            "id": 1, "name": "Shawarma", "price_cents": 25000, "quantity": 2
+        }])
+        self.assertEqual(self.db.session_totals(session_id)["expected"], 60000)
+        with self.assertRaisesRegex(ValueError, "void_reason_required"):
+            self.db.void_sale(sale_id, "")
+        amount = self.db.void_sale(sale_id, "Customer cancelled")
+        self.assertEqual(amount, 50000)
+        self.assertEqual(self.db.session_totals(session_id)["expected"], 10000)
+        with self.db.connect() as con:
+            sale = con.execute("SELECT status FROM sales WHERE id=?", (sale_id,)).fetchone()
+            audit = con.execute(
+                "SELECT details FROM audit_log WHERE action='sale_voided'"
+            ).fetchone()
+        self.assertEqual(sale["status"], "voided")
+        self.assertIn("Customer cancelled", audit["details"])
+        with self.assertRaisesRegex(ValueError, "sale_not_active"):
+            self.db.void_sale(sale_id, "Duplicate attempt")
+
+    def test_void_sale_is_rejected_after_session_closes(self):
+        session_id = self.db.open_session(10000)
+        sale_id = self.db.add_sale(session_id, [{
+            "id": 1, "name": "Drink", "price_cents": 1000, "quantity": 1
+        }])
+        self.db.close_session(session_id, 11000)
+        with self.assertRaisesRegex(ValueError, "sale_session_not_open"):
+            self.db.void_sale(sale_id, "Late correction")
+
     def test_backup_and_restore_integrity(self):
         self.db.set_setting("restaurant_name", "Test Restaurant")
         backup = Path(self.temp.name) / "backup.sqlite3"
