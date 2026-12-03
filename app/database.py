@@ -100,6 +100,14 @@ class Database:
         with self.connect() as c:
             c.execute("UPDATE sessions SET closed_at=?,expected_cash_cents=?,counted_cash_cents=?,variance_cents=?,status='closed' WHERE id=? AND status='open'",(now_iso(),t["expected"],counted,variance,sid))
         return {**t,"counted":counted,"variance":variance}
+    def session_order_count(self,sid):
+        with self.connect() as c:
+            return c.execute("SELECT COUNT(*) FROM sales WHERE session_id=? AND status='completed'",(sid,)).fetchone()[0]
+
+    def session_product_totals(self,sid):
+        with self.connect() as c:
+            return c.execute("SELECT product_name,SUM(quantity) quantity,SUM(line_total_cents) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.session_id=? AND s.status='completed' GROUP BY product_name ORDER BY quantity DESC",(sid,)).fetchall()
+
     def report(self,start,end):
         with self.connect() as c:
             sales=c.execute("SELECT COALESCE(SUM(total_cents),0) FROM sales s JOIN sessions x ON x.id=s.session_id WHERE x.business_date BETWEEN ? AND ? AND s.status='completed'",(start,end)).fetchone()[0]
