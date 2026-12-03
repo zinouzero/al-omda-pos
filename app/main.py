@@ -3,7 +3,7 @@ import sys, shutil
 from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -79,6 +79,7 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
             b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
         navl.addStretch(); self.session_label=QLabel(); navl.addWidget(self.session_label)
+        self.close_session_btn=QPushButton(self.tr("إغلاق الصندوق","Close cash session")); self.close_session_btn.clicked.connect(self.close_cash_session); navl.addWidget(self.close_session_btn)
         self.lang_btn=QPushButton("English" if self.rtl else "العربية"); self.lang_btn.clicked.connect(self.toggle_language); navl.addWidget(self.lang_btn)
         outer.addWidget(self.nav)
         self.stack=QStackedWidget(); outer.addWidget(self.stack,1)
