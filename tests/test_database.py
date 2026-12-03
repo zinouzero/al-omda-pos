@@ -59,7 +59,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
     def test_void_sale_requires_reason_and_updates_cash_totals(self):
         session_id = self.db.open_session(10000)
         sale_id = self.db.add_sale(session_id, [{
-            "id": 1, "name": "Shawarma", "price_cents": 25000, "quantity": 2
+            "id": None, "name": "Shawarma", "price_cents": 25000, "quantity": 2
         }])
         self.assertEqual(self.db.session_totals(session_id)["expected"], 60000)
         with self.assertRaisesRegex(ValueError, "void_reason_required"):
@@ -80,7 +80,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
     def test_void_sale_is_rejected_after_session_closes(self):
         session_id = self.db.open_session(10000)
         sale_id = self.db.add_sale(session_id, [{
-            "id": 1, "name": "Drink", "price_cents": 1000, "quantity": 1
+            "id": None, "name": "Drink", "price_cents": 1000, "quantity": 1
         }])
         self.db.close_session(session_id, 11000)
         with self.assertRaisesRegex(ValueError, "sale_session_not_open"):
