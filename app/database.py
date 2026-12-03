@@ -183,6 +183,33 @@ class Database:
             items=c.execute("SELECT product_name,unit_price_cents,quantity,line_total_cents FROM sale_items WHERE sale_id=? ORDER BY id",(sale_id,)).fetchall()
             return {"sale":sale,"items":items,"restaurant_name":self.setting("restaurant_name","")}
 
+    def recent_sales(self,limit=100):
+        with self.connect() as c:
+            return c.execute(
+                "SELECT s.id,s.created_at,s.total_cents,s.status,s.session_id "
+                "FROM sales s ORDER BY s.id DESC LIMIT ?",(limit,)
+            ).fetchall()
+
+    def void_sale(self,sale_id,reason):
+        reason=str(reason or "").strip()
+        if not reason:
+            raise ValueError("void_reason_required")
+        with self.connect() as c:
+            sale=c.execute("SELECT session_id,total_cents,status FROM sales WHERE id=?",(sale_id,)).fetchone()
+            if not sale:
+                raise ValueError("sale_not_found")
+            session=c.execute("SELECT status FROM sessions WHERE id=?",(sale["session_id"],)).fetchone()
+            if not session or session["status"]!="open":
+                raise ValueError("sale_session_not_open")
+            if sale["status"]!="completed":
+                raise ValueError("sale_not_active")
+            c.execute("UPDATE sales SET status='voided' WHERE id=? AND status='completed'",(sale_id,))
+            c.execute(
+                "INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",
+                (now_iso(),"sale_voided",f"sale_id={sale_id};session_id={sale['session_id']};amount={sale['total_cents']};reason={reason}")
+            )
+        return sale["total_cents"]
+
     def session_order_count(self,sid):
         with self.connect() as c:
             return c.execute("SELECT COUNT(*) FROM sales WHERE session_id=? AND status='completed'",(sid,)).fetchone()[0]
