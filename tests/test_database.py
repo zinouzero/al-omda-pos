@@ -86,6 +86,19 @@ class DatabaseWorkflowTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sale_session_not_open"):
             self.db.void_sale(sale_id, "Late correction")
 
+    def test_category_edit_and_safe_deactivation(self):
+        category = self.db.categories()[0]
+        self.db.update_category(category["id"], "السندويتشات المعدلة", "Updated sandwiches")
+        updated = next(x for x in self.db.categories() if x["id"] == category["id"])
+        self.assertEqual(updated["name_ar"], "السندويتشات المعدلة")
+        self.db.save_product(None, category["id"], "منتج", "Product", 100)
+        with self.assertRaisesRegex(ValueError, "category_has_active_products"):
+            self.db.deactivate_category(category["id"])
+        product = self.db.products(category["id"])[0]
+        self.db.deactivate_product(product["id"])
+        self.db.deactivate_category(category["id"])
+        self.assertNotIn(category["id"], [x["id"] for x in self.db.categories()])
+
     def test_backup_and_restore_integrity(self):
         self.db.set_setting("restaurant_name", "Test Restaurant")
         backup = Path(self.temp.name) / "backup.sqlite3"
