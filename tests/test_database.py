@@ -16,6 +16,17 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.db.categories()), 4)
         self.assertTrue(self.db.verify_pin("1234"))
 
+    def test_pin_storage_uses_salted_pbkdf2_and_supports_legacy_upgrade(self):
+        stored = self.db.setting("cashier_pin_hash")
+        self.assertTrue(stored.startswith("pbkdf2_sha256$"))
+        self.assertNotEqual(stored, self.db.setting("cashier_pin_hash"))
+        with self.db.connect() as con:
+            con.execute("UPDATE settings SET value=? WHERE key='cashier_pin_hash'",
+                        (__import__("hashlib").sha256(b"2468").hexdigest(),))
+        self.assertTrue(self.db.verify_pin("2468"))
+        self.assertTrue(self.db.setting("cashier_pin_hash").startswith("pbkdf2_sha256$"))
+        self.assertFalse(self.db.verify_pin("wrong"))
+
     def test_sale_expense_and_cash_close(self):
         category = self.db.categories()[0]
         self.db.save_product(None, category["id"], "شاورما دجاج", "Chicken Shawarma", 35000)
