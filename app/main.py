@@ -98,6 +98,7 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
     def build_pos(self):
         page=QWidget(); row=QHBoxLayout(page); row.setSpacing(12)
         left=QWidget(); ll=QVBoxLayout(left); ll.addWidget(self.title(self.tr("نقطة البيع","Point of Sale")))
+        self.daily_stats=QLabel(); self.daily_stats.setObjectName("report"); ll.addWidget(self.daily_stats)
         self.catrow=QHBoxLayout(); ll.addLayout(self.catrow)
         self.products_scroll=QScrollArea(); self.products_scroll.setWidgetResizable(True); self.products_host=QWidget(); self.products_grid=QGridLayout(self.products_host); self.products_grid.setAlignment(Qt.AlignTop); self.products_scroll.setWidget(self.products_host); ll.addWidget(self.products_scroll,1)
         row.addWidget(left,3)
@@ -210,7 +211,13 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         for r,x in enumerate(self.cart.values()):
             line=x["price_cents"]*x["quantity"];total+=line
             for c,v in enumerate([x["name"],str(x["quantity"]),money(line)]):self.cart_table.setItem(r,c,QTableWidgetItem(v))
-        self.total_label.setText(money(total))
+        self.total_label.setText(money(total)); self.refresh_daily_stats()
+    def refresh_daily_stats(self):
+        if not hasattr(self,"daily_stats"): return
+        session=self.db.current_session()
+        if not session: self.daily_stats.setText(self.tr("افتح الصندوق لبدء البيع","Open the cash session to start selling")); return
+        totals=self.db.session_totals(session["id"]); orders=self.db.session_order_count(session["id"])
+        self.daily_stats.setText(f"{self.tr('مبيعات اليوم','Today sales')}: {money(totals['sales'])}    •    {self.tr('الطلبات','Orders')}: {orders}    •    {self.tr('المصاريف','Expenses')}: {money(totals['expenses'])}")
     def selected_cart_item(self):
         r=self.cart_table.currentRow()
         if r<0 or r>=len(self.cart):return None
@@ -235,11 +242,12 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         total=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
         answer=QMessageBox.question(self,"Confirm",self.tr(f"تأكيد بيع بقيمة {money(total)}؟",f"Confirm sale for {money(total)}?"))
         if answer==QMessageBox.Yes:
-            self.db.add_sale(s["id"],list(self.cart.values()));self.clear_cart();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+            self.db.add_sale(s["id"],list(self.cart.values()));self.clear_cart();self.refresh_daily_stats();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
     def add_expense(self):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
         self.db.add_expense(s["id"],self.exp_cat.currentText(),self.exp_amount.value()*100,self.exp_note.text())
+        self.refresh_daily_stats()
         self.exp_amount.setValue(1);self.exp_note.clear();QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
     def update_report(self):
         if not hasattr(self,"report_text"):return
@@ -307,7 +315,7 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         if d.exec()==QDialog.Accepted:
             result=self.db.close_session(s["id"],d.amount.value()*100)
             QMessageBox.information(self,"Closing",f"Expected: {money(result['expected'])}\nCounted: {money(result['counted'])}\nDifference: {money(result['variance'])}")
-            self.refresh_session();self.update_report()
+            self.refresh_session();self.update_report();self.refresh_daily_stats()
     def contextMenuEvent(self,event):
         if self.db.current_session():
             menu=self.menuBar().addMenu(self.tr("الصندوق","Cash session"))
