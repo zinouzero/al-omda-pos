@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, os, shutil, sqlite3
+import hashlib, os, shutil, sqlite3, uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -68,9 +68,31 @@ class Database:
     def add_category(self,ar,en):
         with self.connect() as c: c.execute("INSERT INTO categories(name_ar,name_en) VALUES(?,?)",(ar,en))
     def save_product(self,pid,cid,ar,en,price,image=""):
+        ar=str(ar).strip()
+        en=str(en).strip()
+        if not ar or not isinstance(price,int) or price < 0:
+            raise ValueError("invalid_product")
+        stored_image=""
+        if image:
+            source=Path(image)
+            if not source.is_file():
+                raise FileNotFoundError(source)
+            image_dir=self.path.parent/"product_images"
+            image_dir.mkdir(parents=True,exist_ok=True)
+            if source.resolve().parent==image_dir.resolve():
+                stored_image=str(source.resolve())
+            else:
+                suffix=source.suffix.lower()
+                if suffix not in {".png",".jpg",".jpeg",".webp"}:
+                    raise ValueError("unsupported_product_image")
+                target=image_dir/f"{uuid.uuid4().hex}{suffix}"
+                shutil.copy2(source,target)
+                stored_image=str(target)
         with self.connect() as c:
-            if pid: c.execute("UPDATE products SET category_id=?,name_ar=?,name_en=?,price_cents=?,image_path=? WHERE id=?",(cid,ar,en,price,image,pid))
-            else: c.execute("INSERT INTO products(category_id,name_ar,name_en,price_cents,image_path,created_at) VALUES(?,?,?,?,?,?)",(cid,ar,en,price,image,now_iso()))
+            if pid:
+                c.execute("UPDATE products SET category_id=?,name_ar=?,name_en=?,price_cents=?,image_path=? WHERE id=?",(cid,ar,en,price,stored_image,pid))
+            else:
+                c.execute("INSERT INTO products(category_id,name_ar,name_en,price_cents,image_path,created_at) VALUES(?,?,?,?,?,?)",(cid,ar,en,price,stored_image,now_iso()))
     def deactivate_product(self,pid):
         with self.connect() as c: c.execute("UPDATE products SET active=0 WHERE id=?",(pid,))
     def open_session(self,opening):
