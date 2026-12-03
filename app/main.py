@@ -73,7 +73,7 @@ class MainWindow(QMainWindow):
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
-        brand=QLabel("العمدة\\nAL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
+        brand=QLabel("العمدة" + chr(10) + "AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         self.nav_buttons=[]
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
             b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
