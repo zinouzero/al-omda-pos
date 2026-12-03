@@ -68,7 +68,7 @@ class Database:
                 return False
         # Upgrade databases created by the early prototype's unsalted SHA-256 PIN.
         legacy=hashlib.sha256(pin.encode("utf-8")).hexdigest()
-        if hashlib.compare_digest(legacy,stored):
+        if hmac.compare_digest(legacy,stored):
             self.change_pin(pin)
             return True
         return False
