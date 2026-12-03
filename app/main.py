@@ -4,11 +4,11 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize
-from PySide6.QtGui import QFont, QIcon, QTextDocument
+from PySide6.QtGui import QFont, QIcon, QTextDocument, QPixmap, QColor
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import html
 from PySide6.QtWidgets import (
-    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
     QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget
@@ -75,7 +75,11 @@ class MainWindow(QMainWindow):
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
-        brand=QLabel("العمدة" + chr(10) + "AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
+        self.brand_logo=QLabel(); self.brand_logo.setAlignment(Qt.AlignCenter); navl.addWidget(self.brand_logo)
+        self.brand_label=QLabel(self.db.setting("restaurant_name","العمدة شاورما")); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
+        logo_path=self.db.setting("logo_path","")
+        if logo_path and Path(logo_path).exists():
+            self.brand_logo.setPixmap(QPixmap(logo_path).scaled(112,72,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         self.nav_buttons=[]
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
             b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
@@ -151,6 +155,8 @@ class MainWindow(QMainWindow):
         general=QWidget(); gl=QVBoxLayout(general)
         self.restaurant_name=QLineEdit(self.db.setting("restaurant_name","العمدة شاورما")); save_name=QPushButton(self.tr("حفظ اسم المطعم","Save restaurant name")); save_name.clicked.connect(self.save_restaurant_name)
         gl.addWidget(QLabel(self.tr("اسم المطعم","Restaurant name")));gl.addWidget(self.restaurant_name);gl.addWidget(save_name)
+        logo=QPushButton(self.tr("اختيار شعار المطعم","Choose restaurant logo"));logo.clicked.connect(self.choose_restaurant_logo);gl.addWidget(logo)
+        accent=QPushButton(self.tr("تغيير اللون الرئيسي","Change accent color"));accent.clicked.connect(self.choose_accent_color);gl.addWidget(accent)
         pin=QPushButton(self.tr("تغيير الرقم السري","Change cashier PIN"));pin.clicked.connect(self.change_pin);gl.addWidget(pin)
         backup=QPushButton(self.tr("إنشاء نسخة احتياطية","Create backup"));backup.clicked.connect(self.backup);restore=QPushButton(self.tr("استرجاع نسخة احتياطية","Restore backup"));restore.clicked.connect(self.restore)
         gl.addWidget(backup);gl.addWidget(restore);gl.addStretch();tabs.addTab(general,self.tr("عام","General"))
@@ -320,7 +326,29 @@ class MainWindow(QMainWindow):
         if ar:self.db.add_category(ar,en);self.new_cat_ar.clear();self.new_cat_en.clear();self.refresh_products()
     def save_restaurant_name(self):
         name=self.restaurant_name.text().strip()
-        if name:self.db.set_setting("restaurant_name",name);self.setWindowTitle(name+" — POS");QMessageBox.information(self,"Settings","Saved")
+        if name:self.db.set_setting("restaurant_name",name);self.setWindowTitle(name+" — POS");self.brand_label.setText(name);QMessageBox.information(self,"Settings","Saved")
+    def choose_restaurant_logo(self):
+        source,_=QFileDialog.getOpenFileName(self,self.tr("شعار المطعم","Restaurant logo"),"","Images (*.png *.jpg *.jpeg *.webp)")
+        if not source:
+            return
+        source_path=Path(source)
+        target_dir=self.db.path.parent/"branding"
+        target_dir.mkdir(parents=True,exist_ok=True)
+        target=target_dir/("restaurant-logo"+source_path.suffix.lower())
+        try:
+            shutil.copy2(source_path,target)
+            self.db.set_setting("logo_path",str(target))
+            self.brand_logo.setPixmap(QPixmap(str(target)).scaled(112,72,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+        except OSError as exc:
+            QMessageBox.critical(self,"Logo",str(exc))
+
+    def choose_accent_color(self):
+        current=QColor(self.db.setting("accent_color",ORANGE))
+        color=QColorDialog.getColor(current,self,self.tr("اللون الرئيسي","Accent color"))
+        if color.isValid():
+            self.db.set_setting("accent_color",color.name())
+            QMessageBox.information(self,"Settings",self.tr("سيظهر اللون الجديد بعد إعادة تشغيل البرنامج.","The new accent color will apply after restarting."))
+
     def change_pin(self):
         old,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
         if not ok:return
@@ -358,7 +386,11 @@ class MainWindow(QMainWindow):
         event.accept()
 
 def main():
+    global ORANGE
     app=QApplication(sys.argv);app.setFont(QFont("Segoe UI",10))
+    db=Database()
+    configured=QColor(db.setting("accent_color",ORANGE))
+    if configured.isValid(): ORANGE=configured.name()
     app.setStyleSheet(f"""
     QWidget{{background:{BG};color:{TEXT};font-size:14px;}}
     QFrame#panel{{background:{PANEL};border:1px solid #383A40;border-radius:12px;}}
@@ -375,7 +407,6 @@ def main():
     QHeaderView::section{{background:#34363D;padding:8px;border:0;}}
     QScrollArea{{border:0;}}
     """)
-    db=Database()
     pin=PinDialog(db)
     if pin.exec()!=QDialog.Accepted:return 0
     w=MainWindow(db);w.show()
