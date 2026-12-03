@@ -125,5 +125,19 @@ class Database:
         if not src.exists(): raise FileNotFoundError(src)
         with sqlite3.connect(src) as c:
             if c.execute("PRAGMA integrity_check").fetchone()[0]!="ok": raise ValueError("backup_integrity_failed")
-        if self.path.exists(): shutil.copy2(self.path,self.path.with_suffix(".before-restore.bak"))
-        shutil.copy2(src,self.path); self.initialize()
+        # Preserve the current database before replacing it.
+        if self.path.exists():
+            shutil.copy2(self.path, self.path.with_suffix(".before-restore.bak"))
+
+        # SQLite may keep the newest committed pages in WAL sidecar files.
+        # Remove stale sidecars before installing the restored snapshot, or
+        # they can be replayed over the restored database on the next connect.
+        for suffix in ("-wal", "-shm"):
+            sidecar = Path(str(self.path) + suffix)
+            if sidecar.exists():
+                sidecar.unlink()
+
+        temp_restore = self.path.with_suffix(".restore.tmp")
+        shutil.copy2(src, temp_restore)
+        os.replace(temp_restore, self.path)
+        self.initialize()
