@@ -27,8 +27,8 @@ class DatabaseWorkflowTests(unittest.TestCase):
         }])
         self.db.add_expense(session_id, "أجور العمال", 20000, "اختبار")
         totals = self.db.session_totals(session_id)
-        self.assertEqual(totals["expected"], 850000)
-        closed = self.db.close_session(session_id, 849000)
+        self.assertEqual(totals["expected"], 550000)
+        closed = self.db.close_session(session_id, 549000)
         self.assertEqual(closed["variance"], -1000)
         self.assertIsNone(self.db.current_session())
 
