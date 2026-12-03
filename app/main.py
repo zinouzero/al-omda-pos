@@ -329,11 +329,11 @@ class MainWindow(QMainWindow):
         if ok and len(new)>=4:self.db.change_pin(new);QMessageBox.information(self,"PIN","PIN updated")
         elif ok:QMessageBox.warning(self,"PIN","PIN must contain at least 4 characters")
     def backup(self):
-        p,_=QFileDialog.getSaveFileName(self,"Backup database","al_omda_backup.sqlite3","SQLite (*.sqlite3)")
+        p,_=QFileDialog.getSaveFileName(self,"Backup database","al_omda_backup.zip","Backup archive (*.zip);;SQLite database (*.sqlite3)")
         if p:
             self.db.backup(Path(p));QMessageBox.information(self,"Backup","Backup created")
     def restore(self):
-        p,_=QFileDialog.getOpenFileName(self,"Restore database","","SQLite (*.sqlite3 *.db)")
+        p,_=QFileDialog.getOpenFileName(self,"Restore database","","Backup archive (*.zip);;SQLite database (*.sqlite3 *.db)")
         if p and QMessageBox.warning(self,"Restore","This replaces the current database. Continue?",QMessageBox.Yes|QMessageBox.No)==QMessageBox.Yes:
             try:self.db.restore(Path(p));QMessageBox.information(self,"Restore","Restart the application to load restored data.")
             except Exception as e:QMessageBox.critical(self,"Restore",str(e))
