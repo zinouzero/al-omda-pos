@@ -98,5 +98,22 @@ class DatabaseWorkflowTests(unittest.TestCase):
         original.unlink()
         self.assertTrue(stored.exists())
 
+    def test_zip_backup_restores_product_images_and_database(self):
+        category = self.db.categories()[0]
+        original = Path(self.temp.name) / "product.jpg"
+        original.write_bytes(b"image-content")
+        self.db.save_product(None, category["id"], "منتج", "Product", 500, str(original))
+        saved_image = Path(self.db.products(category["id"])[0]["image_path"])
+        archive = Path(self.temp.name) / "full-backup.zip"
+        self.db.set_setting("restaurant_name", "Archived Restaurant")
+        self.db.backup(archive)
+        self.db.set_setting("restaurant_name", "New Name")
+        saved_image.unlink()
+        self.db.restore(archive)
+        restored = self.db.products(category["id"])[0]
+        self.assertEqual(self.db.setting("restaurant_name"), "Archived Restaurant")
+        self.assertTrue(Path(restored["image_path"]).exists())
+        self.assertEqual(Path(restored["image_path"]).read_bytes(), b"image-content")
+
 if __name__ == "__main__":
     unittest.main()
