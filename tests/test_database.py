@@ -117,14 +117,23 @@ class DatabaseWorkflowTests(unittest.TestCase):
         saved_image = Path(self.db.products(category["id"])[0]["image_path"])
         archive = Path(self.temp.name) / "full-backup.zip"
         self.db.set_setting("restaurant_name", "Archived Restaurant")
+        branding = Path(self.temp.name) / "branding"
+        branding.mkdir()
+        logo = branding / "logo.png"
+        logo.write_bytes(b"logo-content")
+        self.db.set_setting("logo_path", str(logo))
         self.db.backup(archive)
         self.db.set_setting("restaurant_name", "New Name")
         saved_image.unlink()
+        logo.unlink()
         self.db.restore(archive)
         restored = self.db.products(category["id"])[0]
         self.assertEqual(self.db.setting("restaurant_name"), "Archived Restaurant")
         self.assertTrue(Path(restored["image_path"]).exists())
         self.assertEqual(Path(restored["image_path"]).read_bytes(), b"image-content")
+        restored_logo = Path(self.db.setting("logo_path"))
+        self.assertTrue(restored_logo.exists())
+        self.assertEqual(restored_logo.read_bytes(), b"logo-content")
 
 if __name__ == "__main__":
     unittest.main()
