@@ -53,5 +53,38 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.db.restore(backup)
         self.assertEqual(self.db.setting("restaurant_name"), "Test Restaurant")
 
+    def test_closed_session_rejects_new_sales_and_expenses(self):
+        session_id = self.db.open_session(10000)
+        self.db.close_session(session_id, 10000)
+        with self.assertRaisesRegex(ValueError, "cash_session_not_open"):
+            self.db.add_sale(session_id, [{
+                "id": 1, "name": "Test", "price_cents": 100, "quantity": 1
+            }])
+        with self.assertRaisesRegex(ValueError, "cash_session_not_open"):
+            self.db.add_expense(session_id, "Other", 100, "")
+
+    def test_rejects_invalid_sale_and_expense_values(self):
+        session_id = self.db.open_session(0)
+        with self.assertRaisesRegex(ValueError, "empty_order"):
+            self.db.add_sale(session_id, [])
+        with self.assertRaisesRegex(ValueError, "invalid_sale_item"):
+            self.db.add_sale(session_id, [{
+                "id": 1, "name": "Test", "price_cents": -10, "quantity": 1
+            }])
+        with self.assertRaisesRegex(ValueError, "invalid_expense"):
+            self.db.add_expense(session_id, "Other", 0, "")
+
+    def test_closing_session_is_audited_and_cannot_be_repeated(self):
+        session_id = self.db.open_session(5000)
+        self.db.close_session(session_id, 5000)
+        with self.db.connect() as con:
+            actions = [r["action"] for r in con.execute(
+                "SELECT action FROM audit_log ORDER BY id"
+            )]
+        self.assertIn("session_opened", actions)
+        self.assertIn("session_closed", actions)
+        with self.assertRaisesRegex(ValueError, "cash_session_not_open"):
+            self.db.close_session(session_id, 5000)
+
 if __name__ == "__main__":
     unittest.main()
