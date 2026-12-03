@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, os, shutil, sqlite3, uuid
+import hashlib, os, shutil, sqlite3, uuid, tempfile, zipfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -185,32 +185,65 @@ class Database:
         if dest.resolve()==self.path.resolve():
             raise ValueError("backup_destination_is_live_database")
         dest.parent.mkdir(parents=True,exist_ok=True)
+        if dest.suffix.lower()==".zip":
+            with tempfile.TemporaryDirectory() as temp_name:
+                temp=Path(temp_name)
+                snapshot=temp/"database.sqlite3"
+                with self.connect() as src, sqlite3.connect(snapshot) as dst:
+                    src.backup(dst)
+                with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED) as archive:
+                    archive.write(snapshot,"database.sqlite3")
+                    images=self.path.parent/"product_images"
+                    if images.exists():
+                        for item in images.rglob("*"):
+                            if item.is_file():
+                                archive.write(item,Path("product_images")/item.relative_to(images))
+            return
         with self.connect() as src, sqlite3.connect(dest) as dst:
             src.backup(dst)
-            result=dst.execute("PRAGMA integrity_check").fetchone()[0]
-            if result!="ok":
+            if dst.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
                 raise ValueError("backup_integrity_failed")
+
     def restore(self,src):
         src=Path(src)
-        if not src.exists(): raise FileNotFoundError(src)
-        with sqlite3.connect(src) as c:
-            if c.execute("PRAGMA integrity_check").fetchone()[0]!="ok": raise ValueError("backup_integrity_failed")
+        if not src.exists():
+            raise FileNotFoundError(src)
         if src.resolve()==self.path.resolve():
             raise ValueError("restore_source_is_live_database")
-        # Create a consistent rollback copy through SQLite's backup API so
-        # committed WAL pages are included in the safety copy.
-        if self.path.exists():
-            self.backup(self.path.with_suffix(".before-restore.bak"))
-
-        # SQLite may keep the newest committed pages in WAL sidecar files.
-        # Remove stale sidecars before installing the restored snapshot, or
-        # they can be replayed over the restored database on the next connect.
-        for suffix in ("-wal", "-shm"):
-            sidecar = Path(str(self.path) + suffix)
-            if sidecar.exists():
-                sidecar.unlink()
-
-        temp_restore = self.path.with_suffix(".restore.tmp")
-        shutil.copy2(src, temp_restore)
-        os.replace(temp_restore, self.path)
+        with tempfile.TemporaryDirectory() as temp_name:
+            temp=Path(temp_name)
+            image_source=None
+            if zipfile.is_zipfile(src):
+                with zipfile.ZipFile(src) as archive:
+                    members=archive.namelist()
+                    for name in members:
+                        member=Path(name)
+                        if member.is_absolute() or ".." in member.parts:
+                            raise ValueError("invalid_backup_archive")
+                    if "database.sqlite3" not in members:
+                        raise ValueError("backup_database_missing")
+                    archive.extractall(temp)
+                restore_db=temp/"database.sqlite3"
+                candidate=temp/"product_images"
+                image_source=candidate if candidate.exists() else None
+            else:
+                restore_db=src
+            with sqlite3.connect(restore_db) as check:
+                if check.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
+                    raise ValueError("backup_integrity_failed")
+            # Preserve the current database with a consistent SQLite snapshot.
+            if self.path.exists():
+                self.backup(self.path.with_suffix(".before-restore.bak"))
+            for suffix in ("-wal","-shm"):
+                sidecar=Path(str(self.path)+suffix)
+                if sidecar.exists():
+                    sidecar.unlink()
+            staged=self.path.with_suffix(".restore.tmp")
+            shutil.copy2(restore_db,staged)
+            os.replace(staged,self.path)
+            images=self.path.parent/"product_images"
+            if image_source is not None:
+                if images.exists():
+                    shutil.rmtree(images)
+                shutil.copytree(image_source,images)
         self.initialize()
