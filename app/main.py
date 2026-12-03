@@ -1,0 +1,343 @@
+from __future__ import annotations
+import sys, shutil
+from datetime import date, timedelta
+from pathlib import Path
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (
+    QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
+    QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
+    QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget
+)
+from .database import Database
+
+ORANGE = "#F28C28"
+BG = "#191A1E"
+PANEL = "#292A2F"
+TEXT = "#F3F3F3"
+MUTED = "#A7A9AE"
+GREEN = "#29B879"
+RED = "#E45B61"
+
+def money(cents: int) -> str:
+    return f"{cents / 100:,.2f} DA"
+
+class PinDialog(QDialog):
+    def __init__(self, db: Database):
+        super().__init__(); self.db=db
+        self.setWindowTitle("Login")
+        self.setMinimumWidth(320)
+        layout=QVBoxLayout(self)
+        layout.addWidget(QLabel("Enter cashier PIN / أدخل الرمز"))
+        self.pin=QLineEdit(); self.pin.setEchoMode(QLineEdit.Password); self.pin.setMaxLength(12)
+        self.pin.returnPressed.connect(self.accept); layout.addWidget(self.pin)
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
+    def accept(self):
+        if self.db.verify_pin(self.pin.text()): super().accept()
+        else: QMessageBox.warning(self,"PIN","Incorrect PIN / الرمز غير صحيح"); self.pin.clear()
+
+class AmountDialog(QDialog):
+    def __init__(self,title,label,default=0):
+        super().__init__(); self.setWindowTitle(title)
+        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default); self.amount.setSuffix(" DA")
+        form.addRow(label,self.amount)
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
+
+class ProductDialog(QDialog):
+    def __init__(self,db,product=None):
+        super().__init__(); self.db=db; self.product=product; self.image=""
+        self.setWindowTitle("Product / المنتج"); form=QFormLayout(self)
+        self.cat=QComboBox(); self.cats=db.categories()
+        for c in self.cats: self.cat.addItem(c["name_ar"],c["id"])
+        self.ar=QLineEdit(); self.en=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000); self.price.setSuffix(" DA")
+        self.image_label=QLabel("No image")
+        pick=QPushButton("Choose image"); pick.clicked.connect(self.pick_image)
+        if product:
+            self.ar.setText(product["name_ar"]); self.en.setText(product["name_en"]); self.price.setValue(product["price_cents"]//100); self.image=product["image_path"]
+            ix=self.cat.findData(product["category_id"])
+            if ix>=0:self.cat.setCurrentIndex(ix)
+            self.image_label.setText(Path(self.image).name if self.image else "No image")
+        form.addRow("Category",self.cat); form.addRow("Arabic name",self.ar); form.addRow("English name",self.en); form.addRow("Price",self.price); form.addRow(self.image_label,pick)
+        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
+    def pick_image(self):
+        p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
+        if p:self.image=p; self.image_label.setText(Path(p).name)
+
+class MainWindow(QMainWindow):
+    def __init__(self,db):
+        super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None
+        self.setWindowTitle(db.setting("restaurant_name","العمدة شاورما")+" — POS"); self.resize(1360,820); self.setMinimumSize(1050,650)
+        self.rtl=self.lang=="ar"
+        root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
+        self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
+        brand=QLabel("العمدة
+AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
+        self.nav_buttons=[]
+        for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
+            b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
+        navl.addStretch(); self.session_label=QLabel(); navl.addWidget(self.session_label)
+        self.lang_btn=QPushButton("English" if self.rtl else "العربية"); self.lang_btn.clicked.connect(self.toggle_language); navl.addWidget(self.lang_btn)
+        outer.addWidget(self.nav)
+        self.stack=QStackedWidget(); outer.addWidget(self.stack,1)
+        self.pages={}
+        for key,builder in [("pos",self.build_pos),("expenses",self.build_expenses),("reports",self.build_reports),("settings",self.build_settings)]:
+            page=builder(); self.pages[key]=page; self.stack.addWidget(page)
+        self.apply_language_direction(); self.refresh_session(); self.refresh_products(); self.show_page("pos")
+
+    def card(self):
+        f=QFrame(); f.setObjectName("panel"); return f
+    def title(self,text):
+        l=QLabel(text); l.setObjectName("pageTitle"); return l
+    def tr(self,ar,en): return ar if self.rtl else en
+
+    def build_pos(self):
+        page=QWidget(); row=QHBoxLayout(page); row.setSpacing(12)
+        left=QWidget(); ll=QVBoxLayout(left); ll.addWidget(self.title(self.tr("نقطة البيع","Point of Sale")))
+        self.catrow=QHBoxLayout(); ll.addLayout(self.catrow)
+        self.products_scroll=QScrollArea(); self.products_scroll.setWidgetResizable(True); self.products_host=QWidget(); self.products_grid=QGridLayout(self.products_host); self.products_grid.setAlignment(Qt.AlignTop); self.products_scroll.setWidget(self.products_host); ll.addWidget(self.products_scroll,1)
+        row.addWidget(left,3)
+        cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
+        cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
+        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); cl.addWidget(self.cart_table,1)
+        controls=QHBoxLayout()
+        for label,fn in [("-",self.decrease_item),("+",self.increase_item),("×",self.remove_item)]:
+            b=QPushButton(label); b.clicked.connect(fn); controls.addWidget(b)
+        cl.addLayout(controls)
+        self.total_label=QLabel("0.00 DA"); self.total_label.setObjectName("total"); cl.addWidget(self.total_label)
+        self.checkout=QPushButton(self.tr("تأكيد البيع","Confirm sale")); self.checkout.setObjectName("primary"); self.checkout.clicked.connect(self.confirm_sale); cl.addWidget(self.checkout)
+        clear=QPushButton(self.tr("إفراغ الطلب","Clear order")); clear.clicked.connect(self.clear_cart); cl.addWidget(clear)
+        row.addWidget(cartpanel,2); return page
+
+    def build_expenses(self):
+        page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("المصاريف","Expenses")))
+        form=self.card(); fl=QFormLayout(form)
+        self.exp_cat=QComboBox()
+        for x in ["أجور العمال","مشتريات ولوازم","كهرباء وماء","تنظيف","صيانة","أخرى"]: self.exp_cat.addItem(x)
+        self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); self.exp_amount.setSuffix(" DA")
+        self.exp_note=QLineEdit()
+        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),self.exp_amount); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
+        add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.clicked.connect(self.add_expense); fl.addRow(add)
+        l.addWidget(form); l.addStretch(); return page
+
+    def build_reports(self):
+        page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("التقارير والأرشيف","Reports & Archive")))
+        bar=QHBoxLayout(); self.period=QComboBox()
+        for ar,en in [("اليوم","Today"),("هذا الأسبوع","This week"),("هذا الشهر","This month"),("هذه السنة","This year")]:self.period.addItem(self.tr(ar,en))
+        run=QPushButton(self.tr("عرض","Show")); run.clicked.connect(self.update_report); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); l.addLayout(bar)
+        self.report_cards=QHBoxLayout(); l.addLayout(self.report_cards)
+        self.report_text=QLabel(); self.report_text.setObjectName("report"); l.addWidget(self.report_text)
+        l.addWidget(QLabel(self.tr("آخر الأيام","Recent sessions")))
+        self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels(["Date","Status","Sales","Expenses","Variance"]); self.sessions_table.horizontalHeader().setStretchLastSection(True); l.addWidget(self.sessions_table,1)
+        self.update_report(); return page
+
+    def build_settings(self):
+        page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("الإعدادات","Settings")))
+        tabs=QTabWidget(); l.addWidget(tabs)
+        products=QWidget(); pl=QVBoxLayout(products)
+        actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
+        for b in (add,edit,disable):actions.addWidget(b)
+        pl.addLayout(actions); self.product_table=QTableWidget(0,4); self.product_table.setHorizontalHeaderLabels(["ID","Arabic","English","Price"]); self.product_table.horizontalHeader().setStretchLastSection(True); pl.addWidget(self.product_table)
+        catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف بالعربية"); self.new_cat_en=QLineEdit(); self.new_cat_en.setPlaceholderText("Category name in English"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
+        catrow.addWidget(self.new_cat_ar);catrow.addWidget(self.new_cat_en);catrow.addWidget(cb);pl.addLayout(catrow)
+        tabs.addTab(products,self.tr("المنتجات","Products"))
+        general=QWidget(); gl=QVBoxLayout(general)
+        self.restaurant_name=QLineEdit(self.db.setting("restaurant_name","العمدة شاورما")); save_name=QPushButton(self.tr("حفظ اسم المطعم","Save restaurant name")); save_name.clicked.connect(self.save_restaurant_name)
+        gl.addWidget(QLabel(self.tr("اسم المطعم","Restaurant name")));gl.addWidget(self.restaurant_name);gl.addWidget(save_name)
+        pin=QPushButton(self.tr("تغيير الرقم السري","Change cashier PIN"));pin.clicked.connect(self.change_pin);gl.addWidget(pin)
+        backup=QPushButton(self.tr("إنشاء نسخة احتياطية","Create backup"));backup.clicked.connect(self.backup);restore=QPushButton(self.tr("استرجاع نسخة احتياطية","Restore backup"));restore.clicked.connect(self.restore)
+        gl.addWidget(backup);gl.addWidget(restore);gl.addStretch();tabs.addTab(general,self.tr("عام","General"))
+        return page
+
+    def apply_language_direction(self):
+        self.setLayoutDirection(Qt.RightToLeft if self.rtl else Qt.LeftToRight)
+
+    def toggle_language(self):
+        self.db.set_setting("language","en" if self.rtl else "ar")
+        QMessageBox.information(self,"Language",self.tr("سيتم تطبيق اللغة عند إعادة تشغيل البرنامج.","Language will apply after restarting the application."))
+    def show_page(self,key):
+        self.stack.setCurrentWidget(self.pages[key])
+        for k,b in self.nav_buttons:b.setChecked(k==key)
+        if key=="settings":self.refresh_product_table()
+        if key=="reports":self.update_report()
+
+    def refresh_session(self):
+        s=self.db.current_session()
+        if s:
+            self.session_label.setText(self.tr("الصندوق مفتوح","Cash session open"))
+        else:
+            self.session_label.setText(self.tr("الصندوق مغلق","Cash session closed"))
+            QTimer.singleShot(100,self.opening_session_dialog)
+
+    def opening_session_dialog(self):
+        if self.db.current_session():return
+        d=AmountDialog("Open cash session",self.tr("مبلغ بداية الصندوق","Opening cash"))
+        if d.exec()==QDialog.Accepted:
+            self.db.open_session(d.amount.value()*100);self.refresh_session()
+        else:
+            QMessageBox.information(self,"POS",self.tr("يجب فتح الصندوق قبل تسجيل المبيعات.","Open a cash session before recording sales."))
+
+    def refresh_products(self):
+        while self.catrow.count():
+            item=self.catrow.takeAt(0)
+            if item.widget():item.widget().deleteLater()
+        allb=QPushButton(self.tr("الكل","All"));allb.clicked.connect(lambda:self.select_category(None));self.catrow.addWidget(allb)
+        for c in self.db.categories():
+            b=QPushButton(c["name_ar"] if self.rtl else (c["name_en"] or c["name_ar"]));b.clicked.connect(lambda checked=False,cid=c["id"]:self.select_category(cid));self.catrow.addWidget(b)
+        while self.products_grid.count():
+            item=self.products_grid.takeAt(0)
+            if item.widget():item.widget().deleteLater()
+        products=self.db.products(self.category_id)
+        for i,p in enumerate(products):
+            name=p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"])
+            b=QPushButton(f"{name}\n\n{money(p['price_cents'])}");b.setMinimumSize(145,105);b.setObjectName("product")
+            b.clicked.connect(lambda checked=False,x=p:self.add_to_cart(x));self.products_grid.addWidget(b,i//3,i%3)
+
+    def select_category(self,cid):self.category_id=cid;self.refresh_products()
+    def add_to_cart(self,p):
+        if not self.db.current_session():self.opening_session_dialog()
+        if not self.db.current_session():return
+        if p["id"] in self.cart:self.cart[p["id"]]["quantity"]+=1
+        else:self.cart[p["id"]]={"id":p["id"],"name":p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"]),"price_cents":p["price_cents"],"quantity":1}
+        self.refresh_cart()
+    def refresh_cart(self):
+        self.cart_table.setRowCount(len(self.cart));total=0
+        for r,x in enumerate(self.cart.values()):
+            line=x["price_cents"]*x["quantity"];total+=line
+            for c,v in enumerate([x["name"],str(x["quantity"]),money(line)]):self.cart_table.setItem(r,c,QTableWidgetItem(v))
+        self.total_label.setText(money(total))
+    def selected_cart_item(self):
+        r=self.cart_table.currentRow()
+        if r<0 or r>=len(self.cart):return None
+        return list(self.cart.keys())[r]
+    def increase_item(self):
+        k=self.selected_cart_item()
+        if k:self.cart[k]["quantity"]+=1;self.refresh_cart()
+    def decrease_item(self):
+        k=self.selected_cart_item()
+        if k:
+            self.cart[k]["quantity"]-=1
+            if self.cart[k]["quantity"]<=0:del self.cart[k]
+            self.refresh_cart()
+    def remove_item(self):
+        k=self.selected_cart_item()
+        if k:del self.cart[k];self.refresh_cart()
+    def clear_cart(self):self.cart.clear();self.refresh_cart()
+    def confirm_sale(self):
+        s=self.db.current_session()
+        if not s:QMessageBox.warning(self,"POS",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
+        if not self.cart:return
+        total=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
+        answer=QMessageBox.question(self,"Confirm",self.tr(f"تأكيد بيع بقيمة {money(total)}؟",f"Confirm sale for {money(total)}?"))
+        if answer==QMessageBox.Yes:
+            self.db.add_sale(s["id"],list(self.cart.values()));self.clear_cart();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+    def add_expense(self):
+        s=self.db.current_session()
+        if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
+        self.db.add_expense(s["id"],self.exp_cat.currentText(),self.exp_amount.value()*100,self.exp_note.text())
+        self.exp_amount.setValue(1);self.exp_note.clear();QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
+    def update_report(self):
+        if not hasattr(self,"report_text"):return
+        today=date.today();idx=self.period.currentIndex() if hasattr(self,"period") else 0
+        if idx==0:start=end=today
+        elif idx==1:start=today-timedelta(days=today.weekday());end=today
+        elif idx==2:start=today.replace(day=1);end=today
+        else:start=today.replace(month=1,day=1);end=today
+        r=self.db.report(start.isoformat(),end.isoformat())
+        self.report_text.setText(f"{self.tr('المبيعات','Sales')}: {money(r['sales'])}     {self.tr('المصاريف','Expenses')}: {money(r['expenses'])}     {self.tr('الطلبات','Orders')}: {r['orders']}     {self.tr('صافي الحركة','Net cash flow')}: {money(r['net_cash_flow'])}")
+        rows=self.db.recent_sessions();self.sessions_table.setRowCount(len(rows))
+        for i,x in enumerate(rows):
+            vals=[x["business_date"],x["status"],money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
+            for j,v in enumerate(vals):self.sessions_table.setItem(i,j,QTableWidgetItem(v))
+    def refresh_product_table(self):
+        if not hasattr(self,"product_table"):return
+        rows=self.db.products();self.product_table.setRowCount(len(rows))
+        for i,p in enumerate(rows):
+            vals=[str(p["id"]),p["name_ar"],p["name_en"],money(p["price_cents"])]
+            for j,v in enumerate(vals):self.product_table.setItem(i,j,QTableWidgetItem(v))
+    def add_product(self):
+        d=ProductDialog(self.db)
+        if d.exec()==QDialog.Accepted and d.ar.text().strip() and d.cat.currentData() is not None:
+            self.db.save_product(None,d.cat.currentData(),d.ar.text().strip(),d.en.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+    def edit_product(self):
+        r=self.product_table.currentRow()
+        if r<0:return
+        pid=int(self.product_table.item(r,0).text());p=next((x for x in self.db.products() if x["id"]==pid),None)
+        if p:
+            d=ProductDialog(self.db,p)
+            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),d.en.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+    def disable_product(self):
+        r=self.product_table.currentRow()
+        if r>=0:
+            pid=int(self.product_table.item(r,0).text())
+            if QMessageBox.question(self,"Confirm",self.tr("تعطيل هذا المنتج؟","Disable this product?"))==QMessageBox.Yes:
+                self.db.deactivate_product(pid);self.refresh_product_table();self.refresh_products()
+    def add_category(self):
+        ar=self.new_cat_ar.text().strip();en=self.new_cat_en.text().strip()
+        if ar:self.db.add_category(ar,en);self.new_cat_ar.clear();self.new_cat_en.clear();self.refresh_products()
+    def save_restaurant_name(self):
+        name=self.restaurant_name.text().strip()
+        if name:self.db.set_setting("restaurant_name",name);self.setWindowTitle(name+" — POS");QMessageBox.information(self,"Settings","Saved")
+    def change_pin(self):
+        old,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
+        if not ok:return
+        if not self.db.verify_pin(old):QMessageBox.warning(self,"PIN","Incorrect PIN");return
+        new,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الجديد","New PIN"),QLineEdit.Password)
+        if ok and len(new)>=4:self.db.change_pin(new);QMessageBox.information(self,"PIN","PIN updated")
+        elif ok:QMessageBox.warning(self,"PIN","PIN must contain at least 4 characters")
+    def backup(self):
+        p,_=QFileDialog.getSaveFileName(self,"Backup database","al_omda_backup.sqlite3","SQLite (*.sqlite3)")
+        if p:
+            self.db.backup(Path(p));QMessageBox.information(self,"Backup","Backup created")
+    def restore(self):
+        p,_=QFileDialog.getOpenFileName(self,"Restore database","","SQLite (*.sqlite3 *.db)")
+        if p and QMessageBox.warning(self,"Restore","This replaces the current database. Continue?",QMessageBox.Yes|QMessageBox.No)==QMessageBox.Yes:
+            try:self.db.restore(Path(p));QMessageBox.information(self,"Restore","Restart the application to load restored data.")
+            except Exception as e:QMessageBox.critical(self,"Restore",str(e))
+    def close_cash_session(self):
+        s=self.db.current_session()
+        if not s:return
+        t=self.db.session_totals(s["id"])
+        d=AmountDialog("Close cash session",self.tr(f"المبلغ الفعلي (المتوقع {money(t['expected'])})",f"Counted cash (expected {money(t['expected'])})"))
+        if d.exec()==QDialog.Accepted:
+            result=self.db.close_session(s["id"],d.amount.value()*100)
+            QMessageBox.information(self,"Closing",f"Expected: {money(result['expected'])}\nCounted: {money(result['counted'])}\nDifference: {money(result['variance'])}")
+            self.refresh_session();self.update_report()
+    def contextMenuEvent(self,event):
+        if self.db.current_session():
+            menu=self.menuBar().addMenu(self.tr("الصندوق","Cash session"))
+            action=menu.addAction(self.tr("إغلاق الصندوق","Close cash session"));action.triggered.connect(self.close_cash_session)
+            menu.exec(event.globalPos())
+    def closeEvent(self,event):
+        if self.db.current_session():
+            answer=QMessageBox.question(self,"POS",self.tr("الصندوق مازال مفتوحاً. هل تريد الخروج؟","Cash session is still open. Exit anyway?"),QMessageBox.Yes|QMessageBox.No)
+            if answer!=QMessageBox.Yes:event.ignore();return
+        event.accept()
+
+def main():
+    app=QApplication(sys.argv);app.setFont(QFont("Segoe UI",10))
+    app.setStyleSheet(f"""
+    QWidget{{background:{BG};color:{TEXT};font-size:14px;}}
+    QFrame#panel{{background:{PANEL};border:1px solid #383A40;border-radius:12px;}}
+    QLabel#brand{{font-size:22px;font-weight:800;color:{ORANGE};padding:16px 4px;}}
+    QLabel#pageTitle{{font-size:24px;font-weight:700;padding:8px 2px 14px 2px;}}
+    QLabel#total{{font-size:28px;font-weight:800;color:{ORANGE};padding:12px;}}
+    QLabel#report{{background:{PANEL};padding:22px;border-radius:10px;font-size:16px;}}
+    QPushButton{{background:#34363D;border:1px solid #454851;border-radius:8px;padding:11px 14px;}}
+    QPushButton:hover{{border:1px solid {ORANGE};background:#3B3D44;}}
+    QPushButton:checked{{background:{ORANGE};color:#171717;font-weight:700;}}
+    QPushButton#primary{{background:{ORANGE};color:#171717;font-weight:800;padding:15px;}}
+    QPushButton#product{{background:{PANEL};font-size:15px;font-weight:700;padding:12px;}}
+    QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
+    QHeaderView::section{{background:#34363D;padding:8px;border:0;}}
+    QScrollArea{{border:0;}}
+    """)
+    db=Database()
+    pin=PinDialog(db)
+    if pin.exec()!=QDialog.Accepted:return 0
+    w=MainWindow(db);w.show()
+    return app.exec()
+
+if __name__=="__main__":raise SystemExit(main())
