@@ -213,11 +213,12 @@ class Database:
                     src.backup(dst)
                 with zipfile.ZipFile(dest,"w",zipfile.ZIP_DEFLATED) as archive:
                     archive.write(snapshot,"database.sqlite3")
-                    images=self.path.parent/"product_images"
-                    if images.exists():
-                        for item in images.rglob("*"):
-                            if item.is_file():
-                                archive.write(item,Path("product_images")/item.relative_to(images))
+                    for folder_name in ("product_images","branding"):
+                        folder=self.path.parent/folder_name
+                        if folder.exists():
+                            for item in folder.rglob("*"):
+                                if item.is_file():
+                                    archive.write(item,Path(folder_name)/item.relative_to(folder))
             return
         with self.connect() as src, sqlite3.connect(dest) as dst:
             src.backup(dst)
@@ -233,6 +234,7 @@ class Database:
         with tempfile.TemporaryDirectory() as temp_name:
             temp=Path(temp_name)
             image_source=None
+            branding_source=None
             if zipfile.is_zipfile(src):
                 with zipfile.ZipFile(src) as archive:
                     members=archive.namelist()
@@ -246,6 +248,8 @@ class Database:
                 restore_db=temp/"database.sqlite3"
                 candidate=temp/"product_images"
                 image_source=candidate if candidate.exists() else None
+                brand_candidate=temp/"branding"
+                branding_source=brand_candidate if brand_candidate.exists() else None
             else:
                 restore_db=src
             with sqlite3.connect(restore_db) as check:
@@ -261,9 +265,10 @@ class Database:
             staged=self.path.with_suffix(".restore.tmp")
             shutil.copy2(restore_db,staged)
             os.replace(staged,self.path)
-            images=self.path.parent/"product_images"
-            if image_source is not None:
-                if images.exists():
-                    shutil.rmtree(images)
-                shutil.copytree(image_source,images)
+            for folder_name,source_folder in (("product_images",image_source),("branding",branding_source)):
+                target_folder=self.path.parent/folder_name
+                if target_folder.exists():
+                    shutil.rmtree(target_folder)
+                if source_folder is not None:
+                    shutil.copytree(source_folder,target_folder)
         self.initialize()
