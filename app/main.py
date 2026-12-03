@@ -3,8 +3,8 @@ import sys, shutil
 from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QFont
+from PySide6.QtCore import Qt, QTimer, QSize
+from PySide6.QtGui import QFont, QIcon
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
@@ -193,7 +193,8 @@ AL OMDA"); brand.setObjectName("brand"); navl.addWidget(brand)
         products=self.db.products(self.category_id)
         for i,p in enumerate(products):
             name=p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"])
-            b=QPushButton(f"{name}\n\n{money(p['price_cents'])}");b.setMinimumSize(145,105);b.setObjectName("product")
+            b=QPushButton(f"{name}\n\n{money(p['price_cents'])}");b.setMinimumSize(145,125);b.setObjectName("product")
+            if p["image_path"] and Path(p["image_path"]).exists(): b.setIcon(QIcon(p["image_path"])); b.setIconSize(QSize(72,56))
             b.clicked.connect(lambda checked=False,x=p:self.add_to_cart(x));self.products_grid.addWidget(b,i//3,i%3)
 
     def select_category(self,cid):self.category_id=cid;self.refresh_products()
