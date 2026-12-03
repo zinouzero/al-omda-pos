@@ -74,21 +74,45 @@ class Database:
     def deactivate_product(self,pid):
         with self.connect() as c: c.execute("UPDATE products SET active=0 WHERE id=?",(pid,))
     def open_session(self,opening):
+        if not isinstance(opening, int) or opening < 0:
+            raise ValueError("invalid_opening_cash")
         with self.connect() as c:
             cur=c.execute("INSERT INTO sessions(business_date,opened_at,opening_cash_cents,status) VALUES(?,?,?,'open')",(datetime.now().date().isoformat(),now_iso(),opening))
+            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"session_opened",f"session_id={cur.lastrowid};opening={opening}"))
             return cur.lastrowid
     def current_session(self):
         with self.connect() as c: return c.execute("SELECT * FROM sessions WHERE status='open'").fetchone()
     def add_sale(self,sid,items):
-        if not items: raise ValueError("empty_order")
-        total=sum(x["price_cents"]*x["quantity"] for x in items)
+        if not items:
+            raise ValueError("empty_order")
+        normalized=[]
+        for item in items:
+            price=item.get("price_cents")
+            quantity=item.get("quantity")
+            name=str(item.get("name","")).strip()
+            if not isinstance(price,int) or price < 0 or not isinstance(quantity,int) or quantity < 1 or not name:
+                raise ValueError("invalid_sale_item")
+            normalized.append((item.get("id"),name,price,quantity,price*quantity))
+        total=sum(row[2]*row[3] for row in normalized)
         with self.connect() as c:
+            session=c.execute("SELECT status FROM sessions WHERE id=?",(sid,)).fetchone()
+            if not session or session["status"]!="open":
+                raise ValueError("cash_session_not_open")
             cur=c.execute("INSERT INTO sales(session_id,created_at,total_cents,status) VALUES(?,?,?,'completed')",(sid,now_iso(),total))
             sale_id=cur.lastrowid
-            c.executemany("INSERT INTO sale_items(sale_id,product_id,product_name,unit_price_cents,quantity,line_total_cents) VALUES(?,?,?,?,?,?)",[(sale_id,x["id"],x["name"],x["price_cents"],x["quantity"],x["price_cents"]*x["quantity"]) for x in items])
+            c.executemany("INSERT INTO sale_items(sale_id,product_id,product_name,unit_price_cents,quantity,line_total_cents) VALUES(?,?,?,?,?,?)",[(sale_id,pid,name,price,qty,line) for pid,name,price,qty,line in normalized])
+            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"sale_recorded",f"sale_id={sale_id};session_id={sid};total={total}"))
             return sale_id
     def add_expense(self,sid,category,amount,note):
-        with self.connect() as c: c.execute("INSERT INTO expenses(session_id,created_at,category,amount_cents,note) VALUES(?,?,?,?,?)",(sid,now_iso(),category,amount,note))
+        category=str(category).strip()
+        if not category or not isinstance(amount,int) or amount <= 0:
+            raise ValueError("invalid_expense")
+        with self.connect() as c:
+            session=c.execute("SELECT status FROM sessions WHERE id=?",(sid,)).fetchone()
+            if not session or session["status"]!="open":
+                raise ValueError("cash_session_not_open")
+            cur=c.execute("INSERT INTO expenses(session_id,created_at,category,amount_cents,note) VALUES(?,?,?,?,?)",(sid,now_iso(),category,amount,str(note or "").strip()))
+            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"expense_recorded",f"expense_id={cur.lastrowid};session_id={sid};amount={amount};category={category}"))
     def session_totals(self,sid):
         with self.connect() as c:
             sales=c.execute("SELECT COALESCE(SUM(total_cents),0) FROM sales WHERE session_id=? AND status='completed'",(sid,)).fetchone()[0]
@@ -96,9 +120,18 @@ class Database:
             opening=c.execute("SELECT opening_cash_cents FROM sessions WHERE id=?",(sid,)).fetchone()[0]
             return {"opening":opening,"sales":sales,"expenses":expenses,"expected":opening+sales-expenses}
     def close_session(self,sid,counted):
-        t=self.session_totals(sid); variance=counted-t["expected"]
+        if not isinstance(counted,int) or counted < 0:
+            raise ValueError("invalid_counted_cash")
         with self.connect() as c:
+            session=c.execute("SELECT opening_cash_cents,status FROM sessions WHERE id=?",(sid,)).fetchone()
+            if not session or session["status"]!="open":
+                raise ValueError("cash_session_not_open")
+            sales=c.execute("SELECT COALESCE(SUM(total_cents),0) FROM sales WHERE session_id=? AND status='completed'",(sid,)).fetchone()[0]
+            expenses=c.execute("SELECT COALESCE(SUM(amount_cents),0) FROM expenses WHERE session_id=?",(sid,)).fetchone()[0]
+            t={"opening":session["opening_cash_cents"],"sales":sales,"expenses":expenses,"expected":session["opening_cash_cents"]+sales-expenses}
+            variance=counted-t["expected"]
             c.execute("UPDATE sessions SET closed_at=?,expected_cash_cents=?,counted_cash_cents=?,variance_cents=?,status='closed' WHERE id=? AND status='open'",(now_iso(),t["expected"],counted,variance,sid))
+            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"session_closed",f"session_id={sid};expected={t['expected']};counted={counted};variance={variance}"))
         return {**t,"counted":counted,"variance":variance}
     def session_order_count(self,sid):
         with self.connect() as c:
@@ -118,16 +151,26 @@ class Database:
         with self.connect() as c:
             return c.execute("SELECT x.*,(SELECT COALESCE(SUM(total_cents),0) FROM sales s WHERE s.session_id=x.id AND s.status='completed') sales_total,(SELECT COALESCE(SUM(amount_cents),0) FROM expenses e WHERE e.session_id=x.id) expense_total FROM sessions x ORDER BY x.id DESC LIMIT ?",(limit,)).fetchall()
     def backup(self,dest):
-        dest=Path(dest); dest.parent.mkdir(parents=True,exist_ok=True)
-        with self.connect() as src, sqlite3.connect(dest) as dst: src.backup(dst)
+        dest=Path(dest)
+        if dest.resolve()==self.path.resolve():
+            raise ValueError("backup_destination_is_live_database")
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        with self.connect() as src, sqlite3.connect(dest) as dst:
+            src.backup(dst)
+            result=dst.execute("PRAGMA integrity_check").fetchone()[0]
+            if result!="ok":
+                raise ValueError("backup_integrity_failed")
     def restore(self,src):
         src=Path(src)
         if not src.exists(): raise FileNotFoundError(src)
         with sqlite3.connect(src) as c:
             if c.execute("PRAGMA integrity_check").fetchone()[0]!="ok": raise ValueError("backup_integrity_failed")
-        # Preserve the current database before replacing it.
+        if src.resolve()==self.path.resolve():
+            raise ValueError("restore_source_is_live_database")
+        # Create a consistent rollback copy through SQLite's backup API so
+        # committed WAL pages are included in the safety copy.
         if self.path.exists():
-            shutil.copy2(self.path, self.path.with_suffix(".before-restore.bak"))
+            self.backup(self.path.with_suffix(".before-restore.bak"))
 
         # SQLite may keep the newest committed pages in WAL sidecar files.
         # Remove stale sidecars before installing the restored snapshot, or
