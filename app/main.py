@@ -68,6 +68,32 @@ class ProductDialog(QDialog):
         p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
         if p:self.image=p; self.image_label.setText(Path(p).name)
 
+class CheckoutDialog(QDialog):
+    def __init__(self, subtotal_cents, expected_cash_cents, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Confirm sale / تأكيد البيع")
+        self.subtotal_cents=subtotal_cents
+        layout=QFormLayout(self)
+        self.discount=QSpinBox()
+        self.discount.setRange(0,subtotal_cents//100)
+        self.discount.setSuffix(" DA")
+        self.subtotal=QLabel(money(subtotal_cents))
+        self.total=QLabel(money(subtotal_cents))
+        self.expected=QLabel(money(expected_cash_cents))
+        layout.addRow("Subtotal / المجموع",self.subtotal)
+        layout.addRow("Fixed discount / تخفيض ثابت",self.discount)
+        layout.addRow("Final total / المبلغ النهائي",self.total)
+        layout.addRow("Safe before sale / الصندوق قبل البيع",self.expected)
+        self.discount.valueChanged.connect(self.refresh_total)
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject)
+        layout.addRow(buttons)
+    def refresh_total(self):
+        self.total.setText(money(self.subtotal_cents-self.discount.value()*100))
+    @property
+    def discount_cents(self):
+        return self.discount.value()*100
+
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
@@ -194,7 +220,9 @@ class MainWindow(QMainWindow):
         if self.db.current_session():return
         d=AmountDialog("Open cash session",self.tr("مبلغ بداية الصندوق","Opening cash"))
         if d.exec()==QDialog.Accepted:
-            self.db.open_session(d.amount.value()*100);self.refresh_session()
+            opening=d.amount.value()*100
+            if QMessageBox.question(self,"Confirm",self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?"))!=QMessageBox.Yes:return
+            self.db.open_session(opening);self.refresh_session()
         else:
             QMessageBox.information(self,"POS",self.tr("يجب فتح الصندوق قبل تسجيل المبيعات.","Open a cash session before recording sales."))
 
@@ -255,10 +283,16 @@ class MainWindow(QMainWindow):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"POS",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
         if not self.cart:return
-        total=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
-        answer=QMessageBox.question(self,"Confirm",self.tr(f"تأكيد بيع بقيمة {money(total)}؟",f"Confirm sale for {money(total)}?"))
-        if answer==QMessageBox.Yes:
-            sale_id=self.db.add_sale(s["id"],list(self.cart.values()));self.last_sale_id=sale_id;self.print_receipt_btn.setEnabled(True);self.clear_cart();self.refresh_daily_stats();QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+        subtotal=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
+        current=self.db.session_totals(s["id"])["expected"]
+        dialog=CheckoutDialog(subtotal,current,self)
+        if dialog.exec()==QDialog.Accepted:
+            try:
+                sale_id=self.db.add_sale(s["id"],list(self.cart.values()),discount_cents=dialog.discount_cents)
+                self.last_sale_id=sale_id;self.print_receipt_btn.setEnabled(True);self.clear_cart();self.refresh_daily_stats()
+                QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
+            except Exception as exc:
+                QMessageBox.critical(self,"POS",str(exc))
     def print_last_receipt(self):
         if not self.last_sale_id:
             return
@@ -290,9 +324,21 @@ class MainWindow(QMainWindow):
     def add_expense(self):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
-        self.db.add_expense(s["id"],self.exp_cat.currentText(),self.exp_amount.value()*100,self.exp_note.text())
-        self.refresh_daily_stats()
-        self.exp_amount.setValue(1);self.exp_note.clear();QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
+        amount=self.exp_amount.value()*100
+        category=self.exp_cat.currentText()
+        note=self.exp_note.text().strip()
+        expected=self.db.session_totals(s["id"])["expected"]
+        if QMessageBox.question(self,"Confirm expense",self.tr(
+            f"تأكيد إخراج {money(amount)} للصنف: {category}؟\\nالرصيد بعد العملية: {money(expected-amount)}",
+            f"Confirm expense of {money(amount)} for {category}?\\nBalance after transaction: {money(expected-amount)}"
+        ))!=QMessageBox.Yes:return
+        try:
+            self.db.add_expense(s["id"],category,amount,note)
+            self.refresh_daily_stats()
+            self.exp_amount.setValue(1);self.exp_note.clear()
+            QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
+        except Exception as exc:
+            QMessageBox.critical(self,"Expense",str(exc))
     def update_report(self):
         if not hasattr(self,"report_text"):return
         today=date.today();idx=self.period.currentIndex() if hasattr(self,"period") else 0
