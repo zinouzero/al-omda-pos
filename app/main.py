@@ -185,6 +185,8 @@ class MainWindow(QMainWindow):
         self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels([self.tr("التاريخ","Date"),self.tr("الحالة","Status"),self.tr("المبيعات","Sales"),self.tr("المصاريف","Expenses"),self.tr("الفارق","Variance")]); self.sessions_table.horizontalHeader().setStretchLastSection(True); self.sessions_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.sessions_table,1)
         l.addWidget(QLabel(self.tr("آخر المبيعات","Recent sales")))
         self.sales_table=QTableWidget(0,4); self.sales_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("المبلغ","Total"),self.tr("الحالة","Status")]); self.sales_table.horizontalHeader().setStretchLastSection(True); self.sales_table.setSelectionBehavior(QTableWidget.SelectRows); self.sales_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.sales_table,1)
+        details_btn=QPushButton(self.tr("عرض تفاصيل العملية المحددة","View selected sale details")); details_btn.clicked.connect(self.show_sale_details); l.addWidget(details_btn)
+        self.sales_table.cellDoubleClicked.connect(lambda *_: self.show_sale_details())
         void_btn=QPushButton(self.tr("إلغاء البيع المحدد","Void selected sale")); void_btn.clicked.connect(self.void_selected_sale); l.addWidget(void_btn)
         self.update_report(); return page
 
@@ -393,6 +395,33 @@ class MainWindow(QMainWindow):
         for i,sale in enumerate(sales):
             vals=[str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),sale["status"]]
             for j,v in enumerate(vals):self.sales_table.setItem(i,j,QTableWidgetItem(v))
+
+    def show_sale_details(self):
+        row=self.sales_table.currentRow()
+        if row<0:
+            QMessageBox.information(self,"POS",self.tr("اختر عملية بيع أولاً","Select a sale first")); return
+        sale_id=int(self.sales_table.item(row,0).text())
+        details=self.db.sale_details(sale_id)
+        if not details:return
+        sale=details["sale"]
+        dialog=QDialog(self)
+        dialog.setWindowTitle(self.tr(f"تفاصيل البيع رقم {sale_id}",f"Sale #{sale_id} details"))
+        dialog.resize(650,460)
+        layout=QVBoxLayout(dialog)
+        layout.addWidget(QLabel(f"{display_timestamp(sale['created_at'])}    •    {money(sale['total_cents'])}"))
+        table=QTableWidget(len(details["items"]),4)
+        table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("سعر الوحدة","Unit price"),self.tr("الكمية","Quantity"),self.tr("المجموع","Total")])
+        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        for i,item in enumerate(details["items"]):
+            values=(item["product_name"],money(item["unit_price_cents"]),str(item["quantity"]),money(item["line_total_cents"]))
+            for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
+        layout.addWidget(table)
+        layout.addWidget(QLabel(f"{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}"))
+        buttons=QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.rejected.connect(dialog.reject)
+        buttons.accepted.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
 
     def void_selected_sale(self):
         row=self.sales_table.currentRow()
