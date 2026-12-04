@@ -485,10 +485,10 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self,"Logo",str(exc))
 
     def choose_accent_color(self):
+        global ORANGE
         current=QColor(self.db.setting("accent_color",ORANGE))
         color=QColorDialog.getColor(current,self,self.tr("اللون الرئيسي","Accent color"))
         if color.isValid():
-            global ORANGE
             ORANGE=color.name()
             self.db.set_setting("accent_color",ORANGE)
             app=QApplication.instance()
