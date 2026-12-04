@@ -299,6 +299,23 @@ class Database:
         with self.connect() as c:
             return c.execute("SELECT product_name,SUM(quantity) quantity,SUM(line_total_cents) total FROM sale_items i JOIN sales s ON s.id=i.sale_id WHERE s.session_id=? AND s.status='completed' GROUP BY product_name ORDER BY quantity DESC",(sid,)).fetchall()
 
+    def report_product_totals(self,start,end):
+        with self.connect() as c:
+            return c.execute(
+                "SELECT i.product_name,SUM(i.quantity) quantity,SUM(i.line_total_cents) total "
+                "FROM sale_items i JOIN sales s ON s.id=i.sale_id "
+                "JOIN sessions x ON x.id=s.session_id "
+                "WHERE x.business_date BETWEEN ? AND ? AND s.status='completed' "
+                "GROUP BY i.product_name ORDER BY quantity DESC",(start,end)
+            ).fetchall()
+
+    def report_opening_cash(self,start,end):
+        with self.connect() as c:
+            return c.execute(
+                "SELECT COALESCE(SUM(opening_cash_cents),0) FROM sessions WHERE business_date BETWEEN ? AND ?",
+                (start,end)
+            ).fetchone()[0]
+
     def report(self,start,end):
         with self.connect() as c:
             sales=c.execute("SELECT COALESCE(SUM(total_cents),0) FROM sales s JOIN sessions x ON x.id=s.session_id WHERE x.business_date BETWEEN ? AND ? AND s.status='completed'",(start,end)).fetchone()[0]
