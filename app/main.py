@@ -296,7 +296,7 @@ class MainWindow(QMainWindow):
         d=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("مبلغ بداية الصندوق","Opening cash"),rtl=self.rtl)
         if d.exec()==QDialog.Accepted:
             opening=d.amount.value()*100
-            if QMessageBox.question(self,"Confirm",self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?"))!=QMessageBox.Yes:return
+            if QMessageBox.question(self,self.tr("تأكيد فتح الصندوق","Confirm cash opening"),self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?"))!=QMessageBox.Yes:return
             self.db.open_session(opening);self.refresh_session()
         else:
             QMessageBox.information(self,"POS",self.tr("يجب فتح الصندوق قبل تسجيل المبيعات.","Open a cash session before recording sales."))
@@ -413,7 +413,7 @@ class MainWindow(QMainWindow):
         category=self.exp_cat.currentText()
         note=self.exp_note.text().strip()
         expected=self.db.session_totals(s["id"])["expected"]
-        if QMessageBox.question(self,"Confirm expense",self.tr(
+        if QMessageBox.question(self,self.tr("تأكيد المصروف","Confirm expense"),self.tr(
             f"تأكيد إخراج {money(amount)} للصنف: {category}؟\\nالرصيد بعد العملية: {money(expected-amount)}",
             f"Confirm expense of {money(amount)} for {category}?\\nBalance after transaction: {money(expected-amount)}"
         ))!=QMessageBox.Yes:return
@@ -511,11 +511,11 @@ class MainWindow(QMainWindow):
         if row<0:
             QMessageBox.information(self,"POS",self.tr("اختر عملية بيع أولاً","Select a sale first"));return
         sale_id=int(self.sales_table.item(row,0).text())
-        reason,ok=QInputDialog.getText(self,"Void sale",self.tr("سبب إلغاء البيع (إجباري)","Reason for voiding (required)"))
+        reason,ok=QInputDialog.getText(self,self.tr("إلغاء البيع","Void sale"),self.tr("سبب الإلغاء (إجباري)","Reason for voiding (required)"))
         if not ok:return
         if not reason.strip():
             QMessageBox.warning(self,"POS",self.tr("يجب إدخال سبب الإلغاء","A reason is required"));return
-        if QMessageBox.question(self,"Confirm",self.tr("تأكيد إلغاء البيع؟ سيتم استبعاده من حساب الصندوق.","Void this sale? It will be excluded from cash totals."))!=QMessageBox.Yes:return
+        if QMessageBox.question(self,self.tr("تأكيد إلغاء البيع","Confirm sale void"),self.tr("هل تؤكد إلغاء عملية البيع؟ سيتم تسجيل عكس الحركة في الصندوق.","Confirm voiding this sale? The reversal will be recorded in the cash ledger."))!=QMessageBox.Yes:return
         try:
             amount=self.db.void_sale(sale_id,reason)
             QMessageBox.information(self,"POS",self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
@@ -571,7 +571,7 @@ class MainWindow(QMainWindow):
         cid=int(self.category_table.item(row,0).text())
         current=next((x for x in self.db.categories() if x["id"]==cid),None)
         if not current:return
-        ar,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالعربية","Arabic name"),text=current["name_ar"])
+        ar,ok=QInputDialog.getText(self,self.tr("تعديل الصنف","Edit category"),self.tr("اسم الصنف","Category name"),text=current["name_ar"])
         if not ok:return
         try:
             self.db.update_category(cid,ar,ar);self.refresh_category_table();self.refresh_products()
@@ -622,7 +622,7 @@ class MainWindow(QMainWindow):
         if d.exec()==QDialog.Accepted:
             counted=d.amount.value()*100
             variance=counted-t["expected"]
-            if QMessageBox.question(self,"Confirm closing",self.tr(
+            if QMessageBox.question(self,self.tr("تأكيد إغلاق الصندوق","Confirm cash closing"),self.tr(
                 f"المتوقع: {money(t['expected'])}\\nالمعدود: {money(counted)}\\nالفارق: {money(variance)}\\nتأكيد إغلاق الصندوق؟",
                 f"Expected: {money(t['expected'])}\\nCounted: {money(counted)}\\nVariance: {money(variance)}\\nConfirm closing?"
             ))!=QMessageBox.Yes:return
@@ -633,7 +633,7 @@ class MainWindow(QMainWindow):
         if getattr(self,"_switching",False):
             event.accept();return
         if self.db.current_session():
-            answer=QMessageBox.question(self,"POS",self.tr("الصندوق مازال مفتوحاً. هل تريد الخروج؟","Cash session is still open. Exit anyway?"),QMessageBox.Yes|QMessageBox.No)
+            answer=QMessageBox.question(self,self.tr("الخروج من البرنامج","Exit application"),self.tr("الصندوق مازال مفتوحاً. هل تريد الخروج؟","Cash session is still open. Exit anyway?"),QMessageBox.Yes|QMessageBox.No)
             if answer!=QMessageBox.Yes:event.ignore();return
         event.accept()
 
