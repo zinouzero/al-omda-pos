@@ -654,7 +654,16 @@ def main():
     QPushButton#primary{{background:{ORANGE};color:#171717;font-weight:800;padding:15px;}}
     QPushButton#product{{background:{PANEL};font-size:15px;font-weight:700;padding:12px;}}
     QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
-    QHeaderView::section{{background:#34363D;padding:8px;border:0;}}
+    QHeaderView::section{{background:#34363D;color:{TEXT};padding:10px;border:0;font-weight:700;}}
+    QTabWidget::pane{{border:1px solid #41444D;border-radius:10px;top:-1px;}}
+    QTabBar::tab{{background:#30333A;color:{TEXT};min-width:130px;min-height:38px;padding:9px 18px;margin:3px;border:1px solid #484C55;border-radius:8px;font-weight:700;}}
+    QTabBar::tab:selected{{background:{ORANGE};color:#191A1E;border-color:{ORANGE};}}
+    QTabBar::tab:!selected:hover{{background:#414650;}}
+    QLabel#metric{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:18px;font-size:17px;font-weight:700;}}
+    QPushButton#metricClickable{{background:{PANEL};border:1px solid {ORANGE};border-radius:12px;padding:18px;font-size:17px;font-weight:800;text-align:center;}}
+    QPushButton#metricClickable:hover{{background:#414650;border:2px solid {ORANGE};}}
+    QTableWidget::item:selected{{background:#43556B;color:white;}}
+    QTableCornerButton::section{{background:#34363D;border:0;}}
     QScrollArea{{border:0;}}
     QDialog{{background:#202228;border:1px solid #555963;border-radius:12px;}}
     QMessageBox,QInputDialog{{background:#202228;min-width:420px;}}
