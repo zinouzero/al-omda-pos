@@ -390,7 +390,7 @@ class MainWindow(QMainWindow):
             return
         details=self.db.sale_details(self.last_sale_id)
         if not details:
-            QMessageBox.warning(self,"Receipt",self.tr("الوصل غير موجود","Receipt not found"))
+            QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found"))
             return
         sale=details["sale"]
         rows="".join(
@@ -534,16 +534,16 @@ class MainWindow(QMainWindow):
     def void_selected_sale(self):
         row=self.sales_table.currentRow()
         if row<0:
-            QMessageBox.information(self,"POS",self.tr("اختر عملية بيع أولاً","Select a sale first"));return
+            QMessageBox.information(self,self.tr("أرشيف المبيعات","Sales archive"),self.tr("اختر عملية بيع أولاً","Select a sale first"));return
         sale_id=int(self.sales_table.item(row,0).text())
         reason,ok=QInputDialog.getText(self,self.tr("إلغاء البيع","Void sale"),self.tr("سبب الإلغاء (إجباري)","Reason for voiding (required)"))
         if not ok:return
         if not reason.strip():
-            QMessageBox.warning(self,"POS",self.tr("يجب إدخال سبب الإلغاء","A reason is required"));return
+            QMessageBox.warning(self,self.tr("إلغاء البيع","Void sale"),self.tr("يجب إدخال سبب الإلغاء","A reason is required"));return
         if QMessageBox.question(self,self.tr("تأكيد إلغاء البيع","Confirm sale void"),self.tr("هل تؤكد إلغاء عملية البيع؟ سيتم تسجيل عكس الحركة في الصندوق.","Confirm voiding this sale? The reversal will be recorded in the cash ledger."))!=QMessageBox.Yes:return
         try:
             amount=self.db.void_sale(sale_id,reason)
-            QMessageBox.information(self,"POS",self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
+            QMessageBox.information(self,self.tr("إلغاء البيع","Void sale"),self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
             self.update_report();self.refresh_session();self.refresh_daily_stats()
         except ValueError as exc:
             messages={
@@ -551,7 +551,7 @@ class MainWindow(QMainWindow):
                 "sale_not_active":self.tr("عملية البيع ملغاة أو غير نشطة مسبقاً.","This sale is already voided or inactive."),
                 "sale_not_found":self.tr("عملية البيع غير موجودة.","Sale not found.")
             }
-            QMessageBox.warning(self,"POS",messages.get(str(exc),str(exc)))
+            QMessageBox.warning(self,self.tr("تعذر إلغاء البيع","Could not void sale"),messages.get(str(exc),str(exc)))
     def refresh_product_table(self):
         if not hasattr(self,"product_table"):return
         rows=self.db.products();self.product_table.setRowCount(len(rows))
@@ -559,22 +559,48 @@ class MainWindow(QMainWindow):
             vals=[str(p["id"]),p["name_ar"],money(p["price_cents"])]
             for j,v in enumerate(vals):self.product_table.setItem(i,j,QTableWidgetItem(v))
     def add_product(self):
-        d=ProductDialog(self.db,rtl=self.rtl)
-        if d.exec()==QDialog.Accepted and d.ar.text().strip() and d.cat.currentData() is not None:
-            self.db.save_product(None,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+        dialog=ProductDialog(self.db,rtl=self.rtl)
+        if dialog.exec()!=QDialog.Accepted:return
+        name=dialog.ar.text().strip()
+        if not name:
+            QMessageBox.warning(self,self.tr("بيانات المنتج","Product details"),self.tr("أدخل اسم المنتج أولاً","Enter a product name first")); return
+        try:
+            self.db.save_product(None,dialog.cat.currentData(),name,name,dialog.price.value()*100,dialog.image)
+            self.refresh_product_table(); self.refresh_products()
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر حفظ المنتج","Could not save product"),str(exc))
+
     def edit_product(self):
-        r=self.product_table.currentRow()
-        if r<0:return
-        pid=int(self.product_table.item(r,0).text());p=next((x for x in self.db.products() if x["id"]==pid),None)
-        if p:
-            d=ProductDialog(self.db,p,self.rtl)
-            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+        row=self.product_table.currentRow()
+        if row<0:
+            QMessageBox.information(self,self.tr("إدارة المنتجات","Product management"),self.tr("اختر منتجاً من الجدول أولاً","Select a product from the table first")); return
+        product_id=int(self.product_table.item(row,0).text())
+        product=next((item for item in self.db.products() if item["id"]==product_id),None)
+        if not product:return
+        dialog=ProductDialog(self.db,product,self.rtl)
+        if dialog.exec()!=QDialog.Accepted:return
+        name=dialog.ar.text().strip()
+        if not name:
+            QMessageBox.warning(self,self.tr("بيانات المنتج","Product details"),self.tr("اسم المنتج لا يمكن أن يكون فارغاً","Product name cannot be empty")); return
+        try:
+            self.db.save_product(product_id,dialog.cat.currentData(),name,name,dialog.price.value()*100,dialog.image)
+            self.refresh_product_table(); self.refresh_products()
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر تعديل المنتج","Could not update product"),str(exc))
+
     def disable_product(self):
-        r=self.product_table.currentRow()
-        if r>=0:
-            pid=int(self.product_table.item(r,0).text())
-            if QMessageBox.question(self,"Confirm",self.tr("تعطيل هذا المنتج؟","Disable this product?"))==QMessageBox.Yes:
-                self.db.deactivate_product(pid);self.refresh_product_table();self.refresh_products()
+        row=self.product_table.currentRow()
+        if row<0:
+            QMessageBox.information(self,self.tr("إدارة المنتجات","Product management"),self.tr("اختر منتجاً أولاً","Select a product first")); return
+        product_id=int(self.product_table.item(row,0).text())
+        question=self.tr("هل تريد تعطيل هذا المنتج؟ لن يظهر في نقطة البيع، وستبقى المبيعات القديمة محفوظة.","Disable this product? It will disappear from the POS, while historical sales remain.")
+        if QMessageBox.question(self,self.tr("تعطيل المنتج","Disable product"),question)!=QMessageBox.Yes:return
+        try:
+            self.db.deactivate_product(product_id)
+            self.refresh_product_table(); self.refresh_products()
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر تعطيل المنتج","Could not disable product"),str(exc))
+
     def refresh_category_table(self):
         if not hasattr(self,"category_table"):return
         rows=self.db.categories();self.category_table.setRowCount(len(rows))
