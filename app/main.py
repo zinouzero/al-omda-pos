@@ -618,10 +618,12 @@ def main():
     QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
     QHeaderView::section{{background:#34363D;padding:8px;border:0;}}
     QScrollArea{{border:0;}}
-    QDialog{{background:#202228;border:1px solid #454851;}}
-    QMessageBox,QInputDialog{{background:#202228;}}
-    QDialog QLabel{{color:{TEXT};padding:4px;}}
-    QDialogButtonBox QPushButton{{min-width:100px;padding:10px 16px;}}
+    QDialog{{background:#202228;border:1px solid #555963;border-radius:12px;}}
+    QMessageBox,QInputDialog{{background:#202228;min-width:420px;}}
+    QDialog QLabel{{color:{TEXT};padding:6px;}}
+    QDialog QLineEdit,QDialog QSpinBox,QDialog QComboBox{{min-height:34px;padding:7px 10px;}}
+    QDialogButtonBox QPushButton{{min-width:112px;min-height:36px;padding:10px 16px;}}
+    QMessageBox QPushButton{{min-width:100px;min-height:34px;padding:8px 14px;}}
     QTableWidget::item{{padding:7px;}}
     QToolButton#product{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:10px;font-size:15px;font-weight:700;}}
     QToolButton#product:hover{{border:2px solid {ORANGE};background:#34363D;}}
