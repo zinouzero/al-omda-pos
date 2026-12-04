@@ -4,15 +4,15 @@ import ctypes
 from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSize, QObject, QEvent
-from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt, QTimer, QSize, QSizeF, QMarginsF, QUrl, QObject, QEvent
+from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor, QPainter, QPen, QPixmap, QPageSize, QPageLayout
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import html
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy, QTextBrowser
 )
 from .database import Database
 from .branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_pixmap
@@ -216,6 +216,81 @@ class CheckoutDialog(QDialog):
     @property
     def discount_cents(self):
         return self.discount.value()*100
+class ReceiptPreviewDialog(QDialog):
+    def __init__(self, html_by_width, default_width=80, rtl=True, logo_image=None, parent=None):
+        super().__init__(parent)
+        self.html_by_width=html_by_width
+        self.rtl=rtl
+        self.setWindowTitle("معاينة الوصل" if rtl else "Receipt preview")
+        self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        self.resize(720,780)
+        self.setMinimumSize(540,620)
+
+        root=QVBoxLayout(self)
+        root.setContentsMargins(18,16,18,16)
+        root.setSpacing(12)
+        header=QHBoxLayout()
+        title=QLabel("معاينة الوصل قبل الطباعة" if rtl else "Preview the receipt before printing")
+        title.setObjectName("pageTitle")
+        header.addWidget(title,1)
+        header.addWidget(QLabel("مقاس الورق" if rtl else "Paper size"))
+        self.paper_width=QComboBox()
+        self.paper_width.addItem("80 mm — طابعة تذاكر" if rtl else "80 mm — Receipt printer",80)
+        self.paper_width.addItem("58 mm — طابعة صغيرة" if rtl else "58 mm — Compact printer",58)
+        self.paper_width.addItem("A4 — ورقة عادية" if rtl else "A4 — Standard paper",-1)
+        index=self.paper_width.findData(default_width)
+        self.paper_width.setCurrentIndex(index if index>=0 else 0)
+        header.addWidget(self.paper_width)
+        root.addLayout(header)
+
+        self.preview_scroll=QScrollArea()
+        self.preview_scroll.setWidgetResizable(True)
+        self.preview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.preview_host=QWidget()
+        self.preview_layout=QHBoxLayout(self.preview_host)
+        self.preview_layout.setContentsMargins(8,8,8,8)
+        self.preview_layout.addStretch(1)
+        self.preview=QTextBrowser()
+        self.preview.setObjectName("receiptPreview")
+        self.preview.setOpenExternalLinks(False)
+        self.preview.setReadOnly(True)
+        self.preview.setMinimumHeight(620)
+        if logo_image is not None:
+            self.preview.document().addResource(QTextDocument.ImageResource,QUrl("brand-logo"),logo_image)
+        self.preview_layout.addWidget(self.preview,0,Qt.AlignTop)
+        self.preview_layout.addStretch(1)
+        self.preview_scroll.setWidget(self.preview_host)
+        root.addWidget(self.preview_scroll,1)
+
+        note=QLabel("المعاينة تقريبية؛ المقاس النهائي يتأثر بتعريف الطابعة وهوامشها." if rtl else "Preview is approximate; final output depends on the printer driver and margins.")
+        note.setObjectName("receiptPreviewNote")
+        note.setWordWrap(True)
+        root.addWidget(note)
+
+        actions=QHBoxLayout()
+        self.print_button=QPushButton("طباعة..." if rtl else "Print...")
+        self.print_button.setObjectName("primary")
+        self.close_button=QPushButton("إغلاق" if rtl else "Close")
+        self.print_button.clicked.connect(self.accept)
+        self.close_button.clicked.connect(self.reject)
+        actions.addWidget(self.print_button)
+        actions.addWidget(self.close_button)
+        root.addLayout(actions)
+        self.paper_width.currentIndexChanged.connect(self.update_preview)
+        self.update_preview()
+
+    def update_preview(self,*_):
+        width=self.paper_width.currentData()
+        if width==58:
+            preview_width=255
+        elif width==80:
+            preview_width=350
+        else:
+            preview_width=740
+        self.preview.setFixedWidth(preview_width)
+        self.preview.setHtml(self.html_by_width[width])
+
+
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.rtl=self.lang=="ar"; self.cart={}; self.category_id=None; self.last_sale_id=None
@@ -587,34 +662,112 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self,self.tr("تعذر تسجيل البيع","Could not record sale"),str(exc))
 
+    def build_receipt_html(self,sale,items,paper_width):
+        narrow=paper_width==58
+        direction="rtl" if self.rtl else "ltr"
+        page_width={58:205,80:286,-1:720}[paper_width]
+        font_size=9 if narrow else (10 if paper_width==80 else 13)
+        table_head=(
+            f"<tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
+            if narrow else
+            f"<tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('سعر الوحدة','Unit price')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
+        )
+        body_rows=[]
+        for item in items:
+            name=html.escape(str(item["product_name"]))
+            quantity=str(item["quantity"])
+            unit=money(item["unit_price_cents"])
+            line_total=money(item["line_total_cents"])
+            if narrow:
+                first=f"{name}<br><small>{self.tr('سعر الوحدة: ','Unit: ')}{unit}</small>"
+                body_rows.append(f"<tr><td>{first}</td><td class='number'>{quantity}</td><td class='number'>{line_total}</td></tr>")
+            else:
+                body_rows.append(f"<tr><td>{name}</td><td class='number'>{quantity}</td><td class='number'>{unit}</td><td class='number'>{line_total}</td></tr>")
+        subtotal=sale["total_cents"]+sale["discount_cents"]
+        return f"""<!DOCTYPE html>
+<html dir="{direction}">
+<head><meta charset="utf-8"><style>
+body{{width:{page_width}px;margin:0 auto;padding:8px 10px;background:#fff;color:#171717;font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;}}
+*{{color:#171717;}}
+.header{{text-align:center;padding-bottom:8px;border-bottom:1px dashed #555;}}
+.logo{{width:{135 if narrow else 180}px;height:auto;}}
+.brand{{font-size:{15 if narrow else 18}pt;font-weight:800;margin:5px 0;}}
+.meta{{font-size:{8 if narrow else 9}pt;line-height:1.55;}}
+table{{width:100%;border-collapse:collapse;margin-top:10px;table-layout:fixed;}}
+th{{font-weight:800;border-bottom:1px solid #222;padding:6px 2px;font-size:{8 if narrow else 9}pt;}}
+td{{padding:7px 2px;border-bottom:1px dotted #aaa;vertical-align:top;overflow-wrap:anywhere;}}
+td.number{{text-align:center;direction:ltr;font-size:{8 if narrow else 9}pt;}}
+small{{font-size:7pt;color:#555;}}
+.totals{{margin-top:12px;border-top:1px dashed #555;padding-top:8px;}}
+.totalrow{{display:flex;justify-content:space-between;padding:3px 0;}}
+.final{{font-size:{13 if narrow else 16}pt;font-weight:900;border-top:2px solid #222;margin-top:8px;padding-top:8px;}}
+.footer{{text-align:center;margin-top:14px;padding-top:8px;border-top:1px dashed #555;font-weight:700;}}
+</style></head>
+<body>
+<div class="header">
+<img class="logo" src="brand-logo">
+<div class="brand">{BRAND_NAME_AR}</div>
+<div class="meta">{self.tr('رقم الوصل: ','Receipt #: ')}{sale['id']}</div>
+<div class="meta">{display_timestamp(sale['created_at'])}</div>
+</div>
+<table>{table_head}{''.join(body_rows)}</table>
+<div class="totals">
+<div class="totalrow"><span>{self.tr('المجموع الفرعي','Subtotal')}</span><strong>{money(subtotal)}</strong></div>
+<div class="totalrow"><span>{self.tr('التخفيض','Discount')}</span><strong>{money(sale['discount_cents'])}</strong></div>
+<div class="totalrow final"><span>{self.tr('المبلغ النهائي','FINAL TOTAL')}</span><strong>{money(sale['total_cents'])}</strong></div>
+</div>
+<div class="footer">{self.tr('شكراً لزيارتكم — العمدة شاورما','Thank you for visiting — Al Omda Shawarma')}</div>
+</body></html>"""
+
     def print_last_receipt(self):
         if not self.last_sale_id:return
         details=self.db.sale_details(self.last_sale_id)
         if not details:
             QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found")); return
         sale=details["sale"]
-        rows="".join(
-            f"<tr><td>{html.escape(item['product_name'])}</td><td>{item['quantity']}</td><td>{money(item['unit_price_cents'])}</td><td>{money(item['line_total_cents'])}</td></tr>"
-            for item in details["items"]
-        )
-        restaurant_name=BRAND_NAME_AR if self.rtl else BRAND_NAME_EN
-        direction="rtl" if self.rtl else "ltr"
-        document=QTextDocument()
-        document.setHtml(
-            f"<html dir='{direction}'><body style='font-family:Arial;text-align:center'>"
-            f"<h2>{html.escape(restaurant_name)}</h2>"
-            f"<p>{display_timestamp(sale['created_at'])} · #{sale['id']}</p>"
-            f"<table width='100%' cellspacing='5'><tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('سعر الوحدة','Unit price')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
-            f"{rows}</table><hr>"
-            f"<p>{self.tr('المجموع الفرعي','Subtotal')}: {money(sale['total_cents']+sale['discount_cents'])}</p>"
-            f"<p>{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}</p>"
-            f"<h3>{self.tr('المبلغ النهائي','FINAL TOTAL')}: {money(sale['total_cents'])}</h3>"
-            f"<p>{self.tr('شكراً لزيارتكم','Thank you for your visit')}</p>"
-            "</body></html>"
-        )
+        items=details["items"]
+        try:
+            default_width=int(self.db.setting("receipt_paper_width","80"))
+        except (TypeError,ValueError):
+            default_width=80
+        if default_width not in (58,80,-1):default_width=80
+        html_by_width={width:self.build_receipt_html(sale,items,width) for width in (58,80,-1)}
+        preview=ReceiptPreviewDialog(html_by_width,default_width,self.rtl,brand_logo_image(),self)
+        if preview.exec()!=QDialog.Accepted:return
+        paper_width=preview.paper_width.currentData()
+        self.db.set_setting("receipt_paper_width",str(paper_width))
+
         printer=QPrinter(QPrinter.HighResolution)
+        if paper_width in (58,80):
+            paper_height=max(130,95+len(items)*15)
+            page_size=QPageSize(
+                QSizeF(float(paper_width),float(paper_height)),
+                QPageSize.Unit.Millimeter,
+                f"Al Omda receipt {paper_width}mm",
+                QPageSize.SizeMatchPolicy.ExactMatch,
+            )
+            layout=QPageLayout(
+                page_size,
+                QPageLayout.Orientation.Portrait,
+                QMarginsF(2.0,3.0,2.0,3.0),
+                QPageLayout.Unit.Millimeter,
+            )
+            printer.setPageLayout(layout)
+            printer.setResolution(203)
+        else:
+            printer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
+
         dialog=QPrintDialog(printer,self)
-        if dialog.exec()==QPrintDialog.Accepted: document.print(printer)
+        dialog.setWindowTitle(self.tr("إرسال الوصل إلى الطابعة","Send receipt to printer"))
+        if dialog.exec()!=QPrintDialog.Accepted:return
+
+        document=QTextDocument()
+        document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),brand_logo_image())
+        document.setHtml(html_by_width[paper_width])
+        page_rect=printer.pageRect(QPrinter.Unit.Point)
+        document.setPageSize(QSizeF(page_rect.width(),page_rect.height()))
+        document.print(printer)
+        self.notify(self.tr("تم إرسال الوصل إلى الطابعة","Receipt sent to printer"))
 
     def refresh_expenses(self):
         if not hasattr(self,"expenses_table"):return
@@ -945,6 +1098,8 @@ def main():
     QPushButton#categoryTab:hover{{background:#414A57;border:1px solid {ORANGE};}}
     QPushButton#categoryTab:checked{{background:{ORANGE};color:#171717;border:1px solid {ORANGE};}}
     QLabel#emptyProducts{{background:{PANEL};border:1px dashed #505866;border-radius:14px;color:#BBC2CC;font-size:17px;font-weight:700;padding:28px;}}
+    QTextBrowser#receiptPreview{{background:#FFFFFF;color:#171717;border:1px solid #B9BEC7;border-radius:4px;padding:12px;}}
+    QLabel#receiptPreviewNote{{font-size:12px;color:#ADB4BE;padding:2px 4px;}}
     QLabel#pageTitle{{font-size:24px;font-weight:700;padding:8px 2px 14px 2px;}}
     QLabel#total{{font-size:28px;font-weight:800;color:{ORANGE};padding:12px;}}
     QLabel#report{{background:{PANEL};padding:22px;border-radius:10px;font-size:16px;}}
