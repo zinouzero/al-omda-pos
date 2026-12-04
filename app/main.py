@@ -1,9 +1,10 @@
 from __future__ import annotations
 import sys
+import ctypes
 from datetime import date, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSize
+from PySide6.QtCore import Qt, QTimer, QSize, QObject, QEvent
 from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import html
@@ -19,6 +20,46 @@ ORANGE = "#F28C28"
 BG = "#191A1E"
 PANEL = "#292A2F"
 TEXT = "#F3F3F3"
+
+def _colorref(hex_color):
+    value=int(hex_color.lstrip("#"),16)
+    red=(value>>16)&255; green=(value>>8)&255; blue=value&255
+    return red | (green<<8) | (blue<<16)
+
+def apply_windows_titlebar(widget):
+    """Apply the application's dark palette to the native Windows caption."""
+    if sys.platform!="win32": return False
+    try:
+        hwnd=int(widget.winId())
+        dwm=ctypes.WinDLL("dwmapi")
+        dwm.DwmSetWindowAttribute.argtypes=[ctypes.c_void_p,ctypes.c_uint,ctypes.c_void_p,ctypes.c_uint]
+        dwm.DwmSetWindowAttribute.restype=ctypes.c_long
+        def set_attribute(attribute,value):
+            native=ctypes.c_uint(value)
+            return dwm.DwmSetWindowAttribute(ctypes.c_void_p(hwnd),attribute,ctypes.byref(native),ctypes.sizeof(native))==0
+        if not set_attribute(20,1):
+            set_attribute(19,1)
+        set_attribute(35,_colorref(BG))
+        set_attribute(36,_colorref(TEXT))
+        set_attribute(34,_colorref("#383A40"))
+        return True
+    except (AttributeError,OSError,TypeError,ValueError):
+        return False
+
+class WindowsTitleBarFilter(QObject):
+    def eventFilter(self,watched,event):
+        if event.type()==QEvent.Show and isinstance(watched,QWidget) and watched.isWindow():
+            QTimer.singleShot(0,lambda target=watched: apply_windows_titlebar(target))
+        return super().eventFilter(watched,event)
+
+def install_windows_titlebar_filter(app):
+    existing=getattr(app,"_windows_titlebar_filter",None)
+    if existing is not None: return existing
+    title_filter=WindowsTitleBarFilter(app)
+    app.installEventFilter(title_filter)
+    app._windows_titlebar_filter=title_filter
+    return title_filter
+
 
 def money(cents: int) -> str:
     value=int(cents)
@@ -50,14 +91,34 @@ class PinDialog(QDialog):
         if self.db.verify_pin(self.pin.text()): super().accept()
         else: QMessageBox.warning(self,"الرقم السري" if self.rtl else "PIN","الرمز غير صحيح" if self.rtl else "Incorrect PIN"); self.pin.clear()
 class AmountDialog(QDialog):
-    def __init__(self,title,label,default=0,rtl=True):
-        super().__init__(); self.setWindowTitle(title); self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
-        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default)
-        amount_row=QHBoxLayout(); amount_row.addWidget(self.amount); amount_row.addWidget(QLabel("DA")); amount_row.addStretch()
-        form.addRow(label,amount_row)
+    def __init__(self,title,label,default=0,rtl=True,hint=""):
+        super().__init__()
+        self.setWindowTitle(title)
+        self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        self.setMinimumWidth(520); self.resize(580,350)
+        root=QVBoxLayout(self); root.setContentsMargins(24,22,24,22); root.setSpacing(14)
+        description=QLabel(label); description.setObjectName("dialogDescription"); description.setWordWrap(True); root.addWidget(description)
+        if hint:
+            hint_card=QFrame(); hint_card.setObjectName("dialogHintCard")
+            hint_layout=QVBoxLayout(hint_card); hint_layout.setContentsMargins(14,10,14,10)
+            hint_label=QLabel(hint); hint_label.setObjectName("dialogHint"); hint_label.setWordWrap(True); hint_layout.addWidget(hint_label)
+            root.addWidget(hint_card)
+        amount_label=QLabel("المبلغ النقدي" if rtl else "Cash amount"); amount_label.setObjectName("fieldLabel"); root.addWidget(amount_label)
+        amount_row=QHBoxLayout(); amount_row.setSpacing(10)
+        self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default)
+        self.amount.setAlignment(Qt.AlignCenter); self.amount.setMinimumHeight(58); self.amount.setMinimumWidth(260)
+        self.amount.setObjectName("cashAmountInput")
+        currency=QLabel("DA"); currency.setObjectName("currencyBadge"); currency.setAlignment(Qt.AlignCenter); currency.setMinimumSize(72,58)
+        amount_row.addWidget(self.amount,1); amount_row.addWidget(currency)
+        root.addLayout(amount_row)
+        root.addStretch(1)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText("تأكيد" if rtl else "Confirm"); buttons.button(QDialogButtonBox.Cancel).setText("إلغاء" if rtl else "Cancel")
-        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
+        buttons.button(QDialogButtonBox.Ok).setText("تأكيد" if rtl else "Confirm")
+        buttons.button(QDialogButtonBox.Cancel).setText("إلغاء" if rtl else "Cancel")
+        buttons.button(QDialogButtonBox.Ok).setObjectName("primary")
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject)
+        root.addWidget(buttons)
+
 class ProductDialog(QDialog):
     def __init__(self,db,product=None,rtl=True):
         super().__init__(); self.db=db; self.product=product; self.image=""; self.rtl=rtl
@@ -136,7 +197,7 @@ class CheckoutDialog(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
-        self.setWindowTitle("Al Omda POS"); self.resize(1360,820); self.setMinimumSize(1050,650)
+        self.setWindowTitle(self.tr("Al Omda POS — نظام نقاط البيع","Al Omda POS — Point of Sale")); self.resize(1360,820); self.setMinimumSize(1050,650)
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
@@ -220,8 +281,32 @@ class MainWindow(QMainWindow):
         for widget in (self.sales_metric,self.expenses_metric,self.orders_metric,self.net_metric): widget.setMinimumHeight(94)
         self.report_cards_grid.addWidget(self.sales_metric,0,0); self.report_cards_grid.addWidget(self.expenses_metric,0,1)
         self.report_cards_grid.addWidget(self.orders_metric,1,0); self.report_cards_grid.addWidget(self.net_metric,1,1)
-        summary.addWidget(QLabel(self.tr("الصندوق المفتوح حالياً","Currently open cash session")))
-        self.cash_summary=QLabel(); self.cash_summary.setObjectName("report"); self.cash_summary.setWordWrap(True); summary.addWidget(self.cash_summary)
+        cash_card=QFrame(); cash_card.setObjectName("cashSummaryCard")
+        cash_layout=QVBoxLayout(cash_card); cash_layout.setContentsMargins(16,14,16,16); cash_layout.setSpacing(12)
+        self.cash_session_heading=QLabel(); self.cash_session_heading.setObjectName("cashSummaryHeading"); cash_layout.addWidget(self.cash_session_heading)
+        self.cash_session_note=QLabel(); self.cash_session_note.setObjectName("cashSummaryNote"); self.cash_session_note.setWordWrap(True); cash_layout.addWidget(self.cash_session_note)
+        cash_grid=QGridLayout(); cash_grid.setSpacing(10)
+        self.cash_metric_values={}
+        for column,(key,ar,en) in enumerate([
+            ("opening","المبلغ الافتتاحي","Opening cash"),
+            ("sales","المبيعات","Sales"),
+            ("expenses","المصاريف","Expenses"),
+            ("expected","الرصيد المتوقع","Expected balance")
+        ]):
+            metric=QFrame(); metric.setObjectName("cashMetricCard")
+            metric_layout=QVBoxLayout(metric); metric_layout.setContentsMargins(12,10,12,10); metric_layout.setSpacing(5)
+            title=QLabel(self.tr(ar,en)); title.setObjectName("cashMetricTitle")
+            value=QLabel("—"); value.setObjectName("cashMetricValue"); value.setTextInteractionFlags(Qt.TextSelectableByMouse)
+            metric_layout.addWidget(title); metric_layout.addWidget(value)
+            cash_grid.addWidget(metric,0,column); self.cash_metric_values[key]=value
+        cash_layout.addLayout(cash_grid)
+        self.cash_opening_value=self.cash_metric_values["opening"]
+        self.cash_sales_value=self.cash_metric_values["sales"]
+        self.cash_expenses_value=self.cash_metric_values["expenses"]
+        self.cash_expected_value=self.cash_metric_values["expected"]
+        self.cash_summary=cash_card
+        summary.addWidget(cash_card)
+        self.cash_session_note.hide()
         summary.addStretch(1)
         self.report_tabs.addTab(summary_page,self.tr("الملخص","Overview"))
 
@@ -468,15 +553,19 @@ class MainWindow(QMainWindow):
         current=self.db.current_session()
         if current:
             totals=self.db.session_totals(current["id"])
-            self.cash_summary.setText(
-                self.tr("الجلسة المفتوحة رقم ","Open session #")+str(current["id"])+nl+
-                self.tr("المبلغ الافتتاحي: ","Opening cash: ")+money(totals["opening"])+ "    •    "+
-                self.tr("المبيعات: ","Sales: ")+money(totals["sales"])+ "    •    "+
-                self.tr("المصاريف: ","Expenses: ")+money(totals["expenses"])+nl+
-                self.tr("الرصيد المتوقع حالياً: ","Current expected cash: ")+money(totals["expected"])
-            )
+            self.cash_session_heading.setText(self.tr(f"الجلسة المفتوحة حالياً — رقم {current['id']}",f"Current open session — #{current['id']}"))
+            self.cash_session_note.hide()
+            self.cash_opening_value.setText(money(totals["opening"]))
+            self.cash_sales_value.setText(money(totals["sales"]))
+            self.cash_expenses_value.setText(money(totals["expenses"]))
+            self.cash_expected_value.setText(money(totals["expected"]))
+            for widget in self.cash_metric_values.values(): widget.parentWidget().show()
         else:
-            self.cash_summary.setText(self.tr("لا توجد جلسة صندوق مفتوحة حالياً. افتح الصندوق لعرض مبلغ البداية والرصيد المتوقع.","No cash session is currently open. Open a session to see its opening and expected balance."))
+            self.cash_session_heading.setText(self.tr("لا توجد جلسة صندوق مفتوحة","No open cash session"))
+            self.cash_session_note.setText(self.tr("افتح الصندوق لتسجيل المبلغ الافتتاحي ومتابعة الرصيد المتوقع.","Open a cash session to record the opening cash and track the expected balance."))
+            self.cash_session_note.show()
+            for widget in self.cash_metric_values.values():
+                widget.setText("—"); widget.parentWidget().hide()
 
         product_rows=self.db.report_product_totals(start_text,end_text)
         self.product_totals_table.setRowCount(len(product_rows))
@@ -761,8 +850,22 @@ def main():
     QScrollArea{{border:0;}}
     QDialog{{background:#202228;border:1px solid #555963;border-radius:12px;}}
     QMessageBox,QInputDialog{{background:#202228;min-width:420px;}}
+    QMessageBox QLabel{{background:transparent;color:{TEXT};border:0;padding:10px;font-size:15px;}}
     QDialog QLabel{{color:{TEXT};padding:6px;}}
     QDialog QLineEdit,QDialog QSpinBox,QDialog QComboBox{{min-height:34px;padding:7px 10px;}}
+    QLabel#dialogDescription{{font-size:16px;font-weight:700;padding:2px 0 6px 0;}}
+    QFrame#dialogHintCard{{background:#292D35;border:1px solid #434A55;border-radius:10px;}}
+    QLabel#dialogHint{{font-size:15px;font-weight:700;color:{ORANGE};padding:4px;}}
+    QLabel#fieldLabel{{font-size:14px;font-weight:700;}}
+    QSpinBox#cashAmountInput{{font-size:24px;font-weight:800;padding:10px;background:#17191E;border:1px solid #596170;border-radius:10px;}}
+    QLabel#currencyBadge{{background:#343A44;color:{TEXT};border:1px solid #4B5360;border-radius:10px;font-size:18px;font-weight:800;padding:8px;}}
+    QFrame#cashSummaryCard{{background:{PANEL};border:1px solid #414650;border-radius:14px;}}
+    QLabel#cashSummaryHeading{{font-size:17px;font-weight:800;padding:3px 2px;}}
+    QLabel#cashSummaryNote{{color:#C5CAD2;padding:8px;}}
+    QFrame#cashMetricCard{{background:#202329;border:1px solid #414650;border-radius:10px;}}
+    QLabel#cashMetricTitle{{font-size:13px;color:#BAC0CA;font-weight:700;}}
+    QLabel#cashMetricValue{{font-size:19px;font-weight:800;color:{ORANGE};}}
+    QStatusBar{{background:#202329;color:{TEXT};border-top:1px solid #414650;padding:5px;font-weight:600;}}
     QDialogButtonBox QPushButton{{min-width:112px;min-height:36px;padding:10px 16px;}}
     QMessageBox QPushButton{{min-width:100px;min-height:34px;padding:8px 14px;}}
     QTableWidget::item{{padding:7px;}}
