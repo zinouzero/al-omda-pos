@@ -165,7 +165,7 @@ class MainWindow(QMainWindow):
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
         cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
-        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.verticalHeader().setVisible(False); cl.addWidget(self.cart_table,1)
+        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.verticalHeader().setVisible(False); self.cart_table.setCornerButtonEnabled(False); cl.addWidget(self.cart_table,1)
         controls=QHBoxLayout()
         for label,fn in [("-",self.decrease_item),("+",self.increase_item),("×",self.remove_item)]:
             b=QPushButton(label); b.clicked.connect(fn); controls.addWidget(b)
@@ -190,7 +190,7 @@ class MainWindow(QMainWindow):
         l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
         self.expenses_table=QTableWidget(0,5)
         self.expenses_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
-        self.expenses_table.horizontalHeader().setStretchLastSection(True); self.expenses_table.verticalHeader().setVisible(False)
+        self.expenses_table.horizontalHeader().setStretchLastSection(True); self.expenses_table.verticalHeader().setVisible(False); self.expenses_table.setCornerButtonEnabled(False)
         self.expenses_table.setEditTriggers(QTableWidget.NoEditTriggers)
         l.addWidget(self.expenses_table,1)
         self.refresh_expenses()
@@ -251,23 +251,23 @@ class MainWindow(QMainWindow):
         table.setAlternatingRowColors(True)
         table.verticalHeader().setVisible(False)
         table.horizontalHeader().setStretchLastSection(True)
-        table.setWordWrap(False)
+        table.setWordWrap(False); table.setCornerButtonEnabled(False)
         if select_rows: table.setSelectionBehavior(QTableWidget.SelectRows)
         else: table.setSelectionMode(QTableWidget.NoSelection)
     def build_settings(self):
         page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("الإعدادات","Settings")))
-        tabs=QTabWidget(); l.addWidget(tabs)
+        tabs=QTabWidget(); tabs.setDocumentMode(True); tabs.setTabPosition(QTabWidget.North); l.addWidget(tabs)
         products=QWidget(); pl=QVBoxLayout(products)
         actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
         for b in (add,edit,disable):actions.addWidget(b)
-        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); self.product_table.verticalHeader().setVisible(False); self.product_table.setEditTriggers(QTableWidget.NoEditTriggers); self.product_table.setSelectionBehavior(QTableWidget.SelectRows); pl.addWidget(self.product_table)
+        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); self.product_table.verticalHeader().setVisible(False); self.product_table.setCornerButtonEnabled(False); self.product_table.setEditTriggers(QTableWidget.NoEditTriggers); self.product_table.setSelectionBehavior(QTableWidget.SelectRows); pl.addWidget(self.product_table)
         catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
         catrow.addWidget(self.new_cat_ar);catrow.addWidget(cb);pl.addLayout(catrow)
         cat_actions=QHBoxLayout()
         edit_cat=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"));edit_cat.clicked.connect(self.edit_category)
         disable_cat=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"));disable_cat.clicked.connect(self.disable_category)
         cat_actions.addWidget(edit_cat);cat_actions.addWidget(disable_cat);pl.addLayout(cat_actions)
-        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.verticalHeader().setVisible(False);self.category_table.setEditTriggers(QTableWidget.NoEditTriggers);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
+        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.verticalHeader().setVisible(False);self.category_table.setCornerButtonEnabled(False);self.category_table.setEditTriggers(QTableWidget.NoEditTriggers);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
         tabs.addTab(products,self.tr("المنتجات","Products"))
         general=QWidget(); gl=QVBoxLayout(general)
         language=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"));language.clicked.connect(self.toggle_language);gl.addWidget(language)
@@ -516,7 +516,7 @@ class MainWindow(QMainWindow):
         table=QTableWidget(len(details["items"]),4)
         table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Quantity"),self.tr("سعر الوحدة","Unit price"),self.tr("مجموع السطر","Line total")])
         table.setEditTriggers(QTableWidget.NoEditTriggers); table.setSelectionMode(QTableWidget.NoSelection)
-        table.verticalHeader().setVisible(False); table.horizontalHeader().setStretchLastSection(True)
+        table.verticalHeader().setVisible(False); table.setCornerButtonEnabled(False); table.horizontalHeader().setStretchLastSection(True)
         for i,item in enumerate(details["items"]):
             values=(item["product_name"],str(item["quantity"]),money(item["unit_price_cents"]),money(item["line_total_cents"]))
             for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
@@ -624,21 +624,37 @@ class MainWindow(QMainWindow):
                 app.setStyleSheet(app.styleSheet()+f"\\nQLabel#brand,QLabel#total{{color:{ORANGE};}} QPushButton#primary{{background:{ORANGE};}} QPushButton:hover{{border-color:{ORANGE};}}")
 
     def change_pin(self):
-        old,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
+        old,ok=QInputDialog.getText(self,self.tr("تغيير الرقم السري","Change PIN"),self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
         if not ok:return
-        if not self.db.verify_pin(old):QMessageBox.warning(self,"PIN","Incorrect PIN");return
-        new,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الجديد","New PIN"),QLineEdit.Password)
-        if ok and len(new)>=4:self.db.change_pin(new);QMessageBox.information(self,"PIN","PIN updated")
-        elif ok:QMessageBox.warning(self,"PIN","PIN must contain at least 4 characters")
+        if not self.db.verify_pin(old):
+            QMessageBox.warning(self,self.tr("الرقم السري","PIN"),self.tr("الرقم السري غير صحيح","Incorrect PIN")); return
+        new,ok=QInputDialog.getText(self,self.tr("تغيير الرقم السري","Change PIN"),self.tr("الرقم السري الجديد","New PIN"),QLineEdit.Password)
+        if not ok:return
+        if len(new)<4:
+            QMessageBox.warning(self,self.tr("الرقم السري","PIN"),self.tr("يجب أن يتكون الرمز من 4 أحرف أو أرقام على الأقل","PIN must contain at least 4 characters")); return
+        self.db.change_pin(new)
+        QMessageBox.information(self,self.tr("الرقم السري","PIN"),self.tr("تم تحديث الرقم السري بنجاح","PIN updated successfully"))
+
     def backup(self):
-        p,_=QFileDialog.getSaveFileName(self,"Backup database","al_omda_backup.zip","Backup archive (*.zip);;SQLite database (*.sqlite3)")
-        if p:
-            self.db.backup(Path(p));QMessageBox.information(self,"Backup","Backup created")
+        path,_=QFileDialog.getSaveFileName(self,self.tr("إنشاء نسخة احتياطية","Create backup"),"al_omda_backup.zip","Backup archive (*.zip);;SQLite database (*.sqlite3)")
+        if not path:return
+        try:
+            self.db.backup(Path(path))
+            QMessageBox.information(self,self.tr("النسخ الاحتياطي","Backup"),self.tr("تم إنشاء النسخة الاحتياطية بنجاح","Backup created successfully"))
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر إنشاء النسخة","Backup failed"),str(exc))
+
     def restore(self):
-        p,_=QFileDialog.getOpenFileName(self,"Restore database","","Backup archive (*.zip);;SQLite database (*.sqlite3 *.db)")
-        if p and QMessageBox.warning(self,"Restore","This replaces the current database. Continue?",QMessageBox.Yes|QMessageBox.No)==QMessageBox.Yes:
-            try:self.db.restore(Path(p));QMessageBox.information(self,"Restore","Restart the application to load restored data.")
-            except Exception as e:QMessageBox.critical(self,"Restore",str(e))
+        path,_=QFileDialog.getOpenFileName(self,self.tr("استرجاع نسخة احتياطية","Restore backup"),"","Backup archive (*.zip);;SQLite database (*.sqlite3 *.db)")
+        if not path:return
+        message=self.tr("سيتم استبدال قاعدة البيانات الحالية. سيُنشئ البرنامج نسخة قبل الاستبدال. هل تريد المتابعة؟","The current database will be replaced. A safety backup will be created first. Continue?")
+        if QMessageBox.warning(self,self.tr("تأكيد الاسترجاع","Confirm restore"),message,QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
+        try:
+            self.db.restore(Path(path))
+            QMessageBox.information(self,self.tr("تم الاسترجاع","Restore complete"),self.tr("أعد تشغيل البرنامج لتحميل البيانات المسترجعة.","Restart the application to load restored data."))
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("فشل الاسترجاع","Restore failed"),str(exc))
+
     def close_cash_session(self):
         session=self.db.current_session()
         if not session:return
