@@ -1,5 +1,5 @@
 from __future__ import annotations
-import sys, shutil
+import sys
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QMenu
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton
 )
 from .database import Database
 
@@ -130,7 +130,6 @@ class MainWindow(QMainWindow):
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
-        self.brand_logo=QLabel(); self.brand_logo.hide()
         self.brand_label=QLabel("Al Omda POS"); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
         self.nav_buttons=[]
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
@@ -160,7 +159,7 @@ class MainWindow(QMainWindow):
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
         cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
-        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); cl.addWidget(self.cart_table,1)
+        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.verticalHeader().setVisible(False); cl.addWidget(self.cart_table,1)
         controls=QHBoxLayout()
         for label,fn in [("-",self.decrease_item),("+",self.increase_item),("×",self.remove_item)]:
             b=QPushButton(label); b.clicked.connect(fn); controls.addWidget(b)
@@ -184,7 +183,7 @@ class MainWindow(QMainWindow):
         l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
         self.expenses_table=QTableWidget(0,5)
         self.expenses_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
-        self.expenses_table.horizontalHeader().setStretchLastSection(True)
+        self.expenses_table.horizontalHeader().setStretchLastSection(True); self.expenses_table.verticalHeader().setVisible(False)
         self.expenses_table.setEditTriggers(QTableWidget.NoEditTriggers)
         l.addWidget(self.expenses_table,1)
         self.refresh_expenses()
@@ -254,14 +253,14 @@ class MainWindow(QMainWindow):
         products=QWidget(); pl=QVBoxLayout(products)
         actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
         for b in (add,edit,disable):actions.addWidget(b)
-        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); pl.addWidget(self.product_table)
+        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); self.product_table.verticalHeader().setVisible(False); self.product_table.setEditTriggers(QTableWidget.NoEditTriggers); self.product_table.setSelectionBehavior(QTableWidget.SelectRows); pl.addWidget(self.product_table)
         catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
         catrow.addWidget(self.new_cat_ar);catrow.addWidget(cb);pl.addLayout(catrow)
         cat_actions=QHBoxLayout()
         edit_cat=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"));edit_cat.clicked.connect(self.edit_category)
         disable_cat=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"));disable_cat.clicked.connect(self.disable_category)
         cat_actions.addWidget(edit_cat);cat_actions.addWidget(disable_cat);pl.addLayout(cat_actions)
-        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
+        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.verticalHeader().setVisible(False);self.category_table.setEditTriggers(QTableWidget.NoEditTriggers);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
         tabs.addTab(products,self.tr("المنتجات","Products"))
         general=QWidget(); gl=QVBoxLayout(general)
         language=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"));language.clicked.connect(self.toggle_language);gl.addWidget(language)
@@ -586,24 +585,6 @@ class MainWindow(QMainWindow):
         except ValueError as exc:
             message=self.tr("لا يمكن تعطيل صنف يحتوي منتجات نشطة. انقل المنتجات لصنف آخر أو عطّلها أولاً.","Cannot disable a category with active products. Move or disable them first.")
             QMessageBox.warning(self,"Category",message)
-    def save_restaurant_name(self):
-        name=self.restaurant_name.text().strip()
-        if name:self.db.set_setting("restaurant_name",name);self.setWindowTitle(name+" — POS");self.brand_label.setText(name);QMessageBox.information(self,"Settings","Saved")
-    def choose_restaurant_logo(self):
-        source,_=QFileDialog.getOpenFileName(self,self.tr("شعار المطعم","Restaurant logo"),"","Images (*.png *.jpg *.jpeg *.webp)")
-        if not source:
-            return
-        source_path=Path(source)
-        target_dir=self.db.path.parent/"branding"
-        target_dir.mkdir(parents=True,exist_ok=True)
-        target=target_dir/("restaurant-logo"+source_path.suffix.lower())
-        try:
-            shutil.copy2(source_path,target)
-            self.db.set_setting("logo_path",str(target))
-            # Customer-facing branding is intentionally fixed and not editable.
-        except OSError as exc:
-            QMessageBox.critical(self,"Logo",str(exc))
-
     def choose_accent_color(self):
         global ORANGE
         current=QColor(self.db.setting("accent_color",ORANGE))
@@ -646,11 +627,6 @@ class MainWindow(QMainWindow):
             result=self.db.close_session(s["id"],counted)
             QMessageBox.information(self,"Closing",f"Expected: {money(result['expected'])}\nCounted: {money(result['counted'])}\nDifference: {money(result['variance'])}")
             self.refresh_session();self.update_report();self.refresh_daily_stats()
-    def contextMenuEvent(self,event):
-        if self.db.current_session():
-            menu=QMenu(self)
-            action=menu.addAction(self.tr("إغلاق الصندوق","Close cash session"));action.triggered.connect(self.close_cash_session)
-            menu.exec(event.globalPos())
     def closeEvent(self,event):
         if getattr(self,"_switching",False):
             event.accept();return
