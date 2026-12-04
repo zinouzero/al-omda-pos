@@ -5,16 +5,17 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QTableWidget
+from PySide6.QtWidgets import QApplication, QTableWidget, QLabel
 
 from app.database import Database
-from app.main import CheckoutDialog, MainWindow, money
+from app.main import (AmountDialog, CheckoutDialog, MainWindow, WindowsTitleBarFilter, install_windows_titlebar_filter, money)
 
 
 class POSUserInterfaceSmokeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
+        install_windows_titlebar_filter(cls.app)
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -44,11 +45,13 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             self.assertFalse(table.verticalHeader().isVisible())
             self.assertEqual(table.editTriggers(), QTableWidget.NoEditTriggers)
 
-    def test_dashboard_shows_only_current_session_opening_amount(self):
-        text = self.window.cash_summary.text()
-        self.assertIn("5,000.00 DA", text)
-        self.assertNotIn("70,000.00 DA", text)
-        self.assertIn("الرصيد المتوقع حالياً", text)
+    def test_dashboard_shows_four_separate_current_session_amounts(self):
+        self.assertIn("رقم 2", self.window.cash_session_heading.text())
+        self.assertEqual(self.window.cash_opening_value.text(), "5,000.00 DA")
+        self.assertEqual(self.window.cash_sales_value.text(), "0.00 DA")
+        self.assertEqual(self.window.cash_expenses_value.text(), "0.00 DA")
+        self.assertEqual(self.window.cash_expected_value.text(), "5,000.00 DA")
+        self.assertNotIn("70,000.00 DA", self.window.cash_summary.text() if hasattr(self.window.cash_summary, "text") else "")
 
     def test_sales_kpi_opens_products_sold_tab(self):
         self.window.sales_metric.click()
@@ -67,6 +70,23 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(dialog.total.text(), "220.00 DA")
         self.assertEqual(dialog.cash_after.text(), "5,220.00 DA")
         dialog.reject()
+
+    def test_amount_dialog_has_fixed_currency_badge_outside_input(self):
+        dialog = AmountDialog(
+            "إغلاق الصندوق",
+            "عدّ النقود الموجودة فعلياً في الصندوق",
+            rtl=True,
+            hint="الرصيد المتوقع: 5,000.00 DA",
+        )
+        self.assertEqual(dialog.amount.suffix(), "")
+        self.assertEqual(dialog.amount.minimumHeight(), 58)
+        badge = dialog.findChild(QLabel, "currencyBadge")
+        self.assertIsNotNone(badge)
+        self.assertEqual(badge.text(), "DA")
+        dialog.reject()
+
+    def test_windows_titlebar_filter_is_installed_for_all_top_level_dialogs(self):
+        self.assertIsInstance(self.app._windows_titlebar_filter, WindowsTitleBarFilter)
 
     def test_da_formatting_uses_integer_cents(self):
         self.assertEqual(money(150_000), "1,500.00 DA")
