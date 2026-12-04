@@ -48,7 +48,7 @@ class PinDialog(QDialog):
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
     def accept(self):
         if self.db.verify_pin(self.pin.text()): super().accept()
-        else: QMessageBox.warning(self,self.tr("الرقم السري","PIN"),self.tr("الرمز غير صحيح","Incorrect PIN")); self.pin.clear()
+        else: QMessageBox.warning(self,"الرقم السري" if self.rtl else "PIN","الرمز غير صحيح" if self.rtl else "Incorrect PIN"); self.pin.clear()
 class AmountDialog(QDialog):
     def __init__(self,title,label,default=0,rtl=True):
         super().__init__(); self.setWindowTitle(title); self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
