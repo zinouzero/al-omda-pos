@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize, QObject, QEvent
-from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor
+from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor, QPainter, QPen, QPixmap
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import html
 from PySide6.QtWidgets import (
@@ -20,6 +20,27 @@ ORANGE = "#F28C28"
 BG = "#191A1E"
 PANEL = "#292A2F"
 TEXT = "#F3F3F3"
+
+
+def build_app_icon():
+    pixmap=QPixmap(64,64)
+    pixmap.fill(Qt.transparent)
+    painter=QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(QPen(QColor("#F28C28"),3))
+    painter.setBrush(QColor("#292A2F"))
+    painter.drawRoundedRect(4,4,56,56,13,13)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor("#F28C28"))
+    painter.drawRoundedRect(15,15,34,13,4,4)
+    painter.setBrush(QColor("#F3F3F3"))
+    painter.drawRoundedRect(19,19,26,5,2,2)
+    painter.setBrush(QColor("#F28C28"))
+    painter.drawRoundedRect(13,34,38,5,2,2)
+    painter.drawRoundedRect(15,43,11,8,2,2)
+    painter.drawRoundedRect(38,43,11,8,2,2)
+    painter.end()
+    return QIcon(pixmap)
 
 def _colorref(hex_color):
     value=int(hex_color.lstrip("#"),16)
@@ -822,7 +843,7 @@ class MainWindow(QMainWindow):
 
 def main():
     global ORANGE
-    app=QApplication(sys.argv);app.setFont(QFont("Segoe UI",10))
+    app=QApplication(sys.argv);app.setFont(QFont("Segoe UI",10));app.setWindowIcon(build_app_icon())
     db=Database()
     configured=QColor(db.setting("accent_color",ORANGE))
     if configured.isValid(): ORANGE=configured.name()
