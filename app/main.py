@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QMenu
 )
 from .database import Database
 
@@ -60,7 +60,7 @@ class ProductDialog(QDialog):
         self.setWindowTitle("Product / المنتج"); form=QFormLayout(self)
         self.cat=QComboBox(); self.cats=db.categories()
         for c in self.cats: self.cat.addItem(c["name_ar"],c["id"])
-        self.ar=QLineEdit(); self.en=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000); self.price.setSuffix(" DA")
+        self.ar=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000)
         self.image_label=QLabel("No image")
         pick=QPushButton("Choose image"); pick.clicked.connect(self.pick_image)
         if product:
@@ -69,7 +69,7 @@ class ProductDialog(QDialog):
             if ix>=0:self.cat.setCurrentIndex(ix)
             self.image_label.setText(Path(self.image).name if self.image else "No image")
         self.ar.setPlaceholderText("Product name / اسم المنتج")
-        form.addRow("Category / الصنف",self.cat); form.addRow("Product name / اسم المنتج",self.ar); form.addRow("Price / السعر",self.price); form.addRow(self.image_label,pick)
+        form.addRow("Category / الصنف",self.cat); form.addRow("اسم المنتج",self.ar); price_row=QHBoxLayout(); price_row.addWidget(self.price); price_row.addWidget(QLabel("DA")); form.addRow("السعر",price_row); form.addRow(self.image_label,pick)
         buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
     def pick_image(self):
         p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
@@ -191,14 +191,14 @@ class MainWindow(QMainWindow):
         products=QWidget(); pl=QVBoxLayout(products)
         actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
         for b in (add,edit,disable):actions.addWidget(b)
-        pl.addLayout(actions); self.product_table=QTableWidget(0,4); self.product_table.setHorizontalHeaderLabels(["ID","Arabic","English","Price"]); self.product_table.horizontalHeader().setStretchLastSection(True); pl.addWidget(self.product_table)
-        catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف بالعربية"); self.new_cat_en=QLineEdit(); self.new_cat_en.setPlaceholderText("Category name in English"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
-        catrow.addWidget(self.new_cat_ar);catrow.addWidget(self.new_cat_en);catrow.addWidget(cb);pl.addLayout(catrow)
+        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); pl.addWidget(self.product_table)
+        catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
+        catrow.addWidget(self.new_cat_ar);catrow.addWidget(cb);pl.addLayout(catrow)
         cat_actions=QHBoxLayout()
         edit_cat=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"));edit_cat.clicked.connect(self.edit_category)
         disable_cat=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"));disable_cat.clicked.connect(self.disable_category)
         cat_actions.addWidget(edit_cat);cat_actions.addWidget(disable_cat);pl.addLayout(cat_actions)
-        self.category_table=QTableWidget(0,3);self.category_table.setHorizontalHeaderLabels(["ID","Arabic","English"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
+        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
         tabs.addTab(products,self.tr("المنتجات","Products"))
         general=QWidget(); gl=QVBoxLayout(general)
         language=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"));language.clicked.connect(self.toggle_language);gl.addWidget(language)
@@ -255,8 +255,8 @@ class MainWindow(QMainWindow):
         products=self.db.products(self.category_id)
         for i,p in enumerate(products):
             name=p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"])
-            b=QPushButton(f"{name}\n\n{money(p['price_cents'])}");b.setMinimumSize(145,125);b.setObjectName("product")
-            if p["image_path"] and Path(p["image_path"]).exists(): b.setIcon(QIcon(p["image_path"])); b.setIconSize(QSize(72,56))
+            b=QToolButton(); b.setText(f"{name}\n{money(p['price_cents'])}"); b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); b.setMinimumSize(190,180); b.setIconSize(QSize(150,112)); b.setObjectName("product")
+            if p["image_path"] and Path(p["image_path"]).exists(): b.setIcon(QIcon(p["image_path"]))
             b.clicked.connect(lambda checked=False,x=p:self.add_to_cart(x));self.products_grid.addWidget(b,i//3,i%3)
 
     def select_category(self,cid):self.category_id=cid;self.refresh_products()
@@ -420,7 +420,7 @@ class MainWindow(QMainWindow):
         pid=int(self.product_table.item(r,0).text());p=next((x for x in self.db.products() if x["id"]==pid),None)
         if p:
             d=ProductDialog(self.db,p)
-            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),p["name_en"],d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
     def disable_product(self):
         r=self.product_table.currentRow()
         if r>=0:
@@ -431,14 +431,14 @@ class MainWindow(QMainWindow):
         if not hasattr(self,"category_table"):return
         rows=self.db.categories();self.category_table.setRowCount(len(rows))
         for i,c in enumerate(rows):
-            for j,value in enumerate((str(c["id"]),c["name_ar"],c["name_en"])):
+            for j,value in enumerate((str(c["id"]),c["name_ar"])):
                 self.category_table.setItem(i,j,QTableWidgetItem(value))
 
     def add_category(self):
-        ar=self.new_cat_ar.text().strip();en=self.new_cat_en.text().strip()
+        ar=self.new_cat_ar.text().strip()
         if ar:
             try:
-                self.db.add_category(ar,en);self.new_cat_ar.clear();self.new_cat_en.clear()
+                self.db.add_category(ar,ar);self.new_cat_ar.clear()
                 self.refresh_products();self.refresh_category_table()
             except Exception as exc:QMessageBox.warning(self,"Category",str(exc))
 
@@ -453,7 +453,7 @@ class MainWindow(QMainWindow):
         en,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالإنجليزية","English name"),text=current["name_en"])
         if not ok:return
         try:
-            self.db.update_category(cid,ar,en);self.refresh_category_table();self.refresh_products()
+            self.db.update_category(cid,ar,ar);self.refresh_category_table();self.refresh_products()
         except ValueError as exc:QMessageBox.warning(self,"Category",str(exc))
 
     def disable_category(self):
@@ -528,7 +528,7 @@ class MainWindow(QMainWindow):
             self.refresh_session();self.update_report();self.refresh_daily_stats()
     def contextMenuEvent(self,event):
         if self.db.current_session():
-            menu=self.menuBar().addMenu(self.tr("الصندوق","Cash session"))
+            menu=QMenu(self)
             action=menu.addAction(self.tr("إغلاق الصندوق","Close cash session"));action.triggered.connect(self.close_cash_session)
             menu.exec(event.globalPos())
     def closeEvent(self,event):
