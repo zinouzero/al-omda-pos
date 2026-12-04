@@ -27,10 +27,25 @@ class Database:
         con.row_factory = sqlite3.Row
         con.execute("PRAGMA foreign_keys=ON")
         con.execute("PRAGMA journal_mode=WAL")
-        con.execute("PRAGMA busy_timeout=5000")
+        con.execute("PRAGMA synchronous=FULL")
+        con.execute("PRAGMA busy_timeout=10000")
         return con
 
     def initialize(self):
+        # Take a consistent pre-migration snapshot before altering an existing database.
+        if self.path.exists() and self.path.stat().st_size:
+            with sqlite3.connect(self.path) as check:
+                tables={r[0] for r in check.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                sales_cols={r[1] for r in check.execute("PRAGMA table_info(sales)")} if "sales" in tables else set()
+            if "sales" in tables and "discount_cents" not in sales_cols:
+                snapshot=self.path.with_name(self.path.stem+".pre-financial-migration.bak")
+                if not snapshot.exists():
+                    with self.connect() as src, sqlite3.connect(snapshot) as dst:
+                        src.backup(dst)
+                    with sqlite3.connect(snapshot) as verify:
+                        if verify.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
+                            snapshot.unlink(missing_ok=True)
+                            raise RuntimeError("pre_migration_backup_integrity_failed")
         with self.connect() as con:
             con.executescript("""
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
@@ -42,13 +57,41 @@ class Database:
             CREATE TABLE IF NOT EXISTS sale_items(id INTEGER PRIMARY KEY AUTOINCREMENT,sale_id INTEGER NOT NULL REFERENCES sales(id),product_id INTEGER REFERENCES products(id),product_name TEXT NOT NULL,unit_price_cents INTEGER NOT NULL,quantity INTEGER NOT NULL CHECK(quantity>0),line_total_cents INTEGER NOT NULL);
             CREATE TABLE IF NOT EXISTS expenses(id INTEGER PRIMARY KEY AUTOINCREMENT,session_id INTEGER NOT NULL REFERENCES sessions(id),created_at TEXT NOT NULL,category TEXT NOT NULL,amount_cents INTEGER NOT NULL CHECK(amount_cents>0),note TEXT NOT NULL DEFAULT '');
             CREATE TABLE IF NOT EXISTS audit_log(id INTEGER PRIMARY KEY AUTOINCREMENT,created_at TEXT NOT NULL,action TEXT NOT NULL,details TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS cash_transactions(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                transaction_id TEXT NOT NULL UNIQUE,
+                session_id INTEGER NOT NULL REFERENCES sessions(id),
+                transaction_type TEXT NOT NULL,
+                amount_cents INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                related_type TEXT NOT NULL DEFAULT '',
+                related_id INTEGER,
+                previous_balance_cents INTEGER NOT NULL,
+                resulting_balance_cents INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS cash_transactions_session_idx ON cash_transactions(session_id,id);
             """)
+            if "discount_cents" not in {r[1] for r in con.execute("PRAGMA table_info(sales)")}:
+                con.execute("ALTER TABLE sales ADD COLUMN discount_cents INTEGER NOT NULL DEFAULT 0 CHECK(discount_cents>=0)")
             for k,v in {"restaurant_name":"العمدة شاورما","language":"ar","cashier_pin_hash":hash_pin("1234")}.items():
                 con.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)",(k,v))
             if con.execute("SELECT COUNT(*) FROM categories").fetchone()[0] == 0:
                 con.executemany("INSERT INTO categories(name_ar,name_en) VALUES(?,?)",[
                     ("السندويتشات","Sandwiches"),("المقبلات الباردة","Cold Starters"),
                     ("المقبلات الساخنة","Hot Starters"),("المشروبات","Drinks")])
+
+    @staticmethod
+    def _record_cash_transaction(con, session_id, tx_type, amount, previous, description="", related_type="", related_id=None):
+        transaction_id=str(uuid.uuid4())
+        resulting=previous+amount
+        con.execute(
+            """INSERT INTO cash_transactions(transaction_id,session_id,transaction_type,amount_cents,created_at,
+               description,related_type,related_id,previous_balance_cents,resulting_balance_cents)
+               VALUES(?,?,?,?,?,?,?,?,?,?)""",
+            (transaction_id,session_id,tx_type,amount,now_iso(),description,related_type,related_id,previous,resulting)
+        )
+        return resulting
 
     def setting(self,key,default=""):
         with self.connect() as c:
@@ -144,11 +187,12 @@ class Database:
             raise ValueError("invalid_opening_cash")
         with self.connect() as c:
             cur=c.execute("INSERT INTO sessions(business_date,opened_at,opening_cash_cents,status) VALUES(?,?,?,'open')",(datetime.now().date().isoformat(),now_iso(),opening))
+            self._record_cash_transaction(c,cur.lastrowid,"opening",opening,0,"Opening cash","session",cur.lastrowid)
             c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"session_opened",f"session_id={cur.lastrowid};opening={opening}"))
             return cur.lastrowid
     def current_session(self):
         with self.connect() as c: return c.execute("SELECT * FROM sessions WHERE status='open'").fetchone()
-    def add_sale(self,sid,items):
+    def add_sale(self,sid,items,discount_cents=0):
         if not items:
             raise ValueError("empty_order")
         normalized=[]
@@ -159,15 +203,21 @@ class Database:
             if not isinstance(price,int) or price < 0 or not isinstance(quantity,int) or quantity < 1 or not name:
                 raise ValueError("invalid_sale_item")
             normalized.append((item.get("id"),name,price,quantity,price*quantity))
-        total=sum(row[2]*row[3] for row in normalized)
+        subtotal=sum(row[2]*row[3] for row in normalized)
+        if not isinstance(discount_cents,int) or discount_cents<0 or discount_cents>subtotal:
+            raise ValueError("invalid_discount")
+        total=subtotal-discount_cents
         with self.connect() as c:
             session=c.execute("SELECT status FROM sessions WHERE id=?",(sid,)).fetchone()
             if not session or session["status"]!="open":
                 raise ValueError("cash_session_not_open")
-            cur=c.execute("INSERT INTO sales(session_id,created_at,total_cents,status) VALUES(?,?,?,'completed')",(sid,now_iso(),total))
+            cur=c.execute("INSERT INTO sales(session_id,created_at,total_cents,status,discount_cents) VALUES(?,?,?,'completed',?)",(sid,now_iso(),total,discount_cents))
             sale_id=cur.lastrowid
             c.executemany("INSERT INTO sale_items(sale_id,product_id,product_name,unit_price_cents,quantity,line_total_cents) VALUES(?,?,?,?,?,?)",[(sale_id,pid,name,price,qty,line) for pid,name,price,qty,line in normalized])
-            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"sale_recorded",f"sale_id={sale_id};session_id={sid};total={total}"))
+            current=c.execute("SELECT opening_cash_cents FROM sessions WHERE id=?",(sid,)).fetchone()[0]
+            previous=current + c.execute("SELECT COALESCE(SUM(total_cents),0) FROM sales WHERE session_id=? AND status='completed' AND id<>?",(sid,sale_id)).fetchone()[0] - c.execute("SELECT COALESCE(SUM(amount_cents),0) FROM expenses WHERE session_id=?",(sid,)).fetchone()[0]
+            self._record_cash_transaction(c,sid,"sale",total,previous,f"Sale #{sale_id}","sale",sale_id)
+            c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"sale_recorded",f"sale_id={sale_id};session_id={sid};subtotal={subtotal};discount={discount_cents};total={total}"))
             return sale_id
     def add_expense(self,sid,category,amount,note):
         category=str(category).strip()
@@ -178,6 +228,9 @@ class Database:
             if not session or session["status"]!="open":
                 raise ValueError("cash_session_not_open")
             cur=c.execute("INSERT INTO expenses(session_id,created_at,category,amount_cents,note) VALUES(?,?,?,?,?)",(sid,now_iso(),category,amount,str(note or "").strip()))
+            totals=self.session_totals(sid)
+            previous=totals["expected"]+amount
+            self._record_cash_transaction(c,sid,"expense",-amount,previous,f"{category}: {str(note or '').strip()}","expense",cur.lastrowid)
             c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"expense_recorded",f"expense_id={cur.lastrowid};session_id={sid};amount={amount};category={category}"))
     def session_totals(self,sid):
         with self.connect() as c:
@@ -196,6 +249,7 @@ class Database:
             expenses=c.execute("SELECT COALESCE(SUM(amount_cents),0) FROM expenses WHERE session_id=?",(sid,)).fetchone()[0]
             t={"opening":session["opening_cash_cents"],"sales":sales,"expenses":expenses,"expected":session["opening_cash_cents"]+sales-expenses}
             variance=counted-t["expected"]
+            self._record_cash_transaction(c,sid,"closing_variance",variance,t["expected"],"Cash count variance","session",sid)
             c.execute("UPDATE sessions SET closed_at=?,expected_cash_cents=?,counted_cash_cents=?,variance_cents=?,status='closed' WHERE id=? AND status='open'",(now_iso(),t["expected"],counted,variance,sid))
             c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"session_closed",f"session_id={sid};expected={t['expected']};counted={counted};variance={variance}"))
         return {**t,"counted":counted,"variance":variance}
@@ -228,6 +282,9 @@ class Database:
             if sale["status"]!="completed":
                 raise ValueError("sale_not_active")
             c.execute("UPDATE sales SET status='voided' WHERE id=? AND status='completed'",(sale_id,))
+            totals=self.session_totals(sale["session_id"])
+            previous=totals["expected"]+sale["total_cents"]
+            self._record_cash_transaction(c,sale["session_id"],"sale_void",-sale["total_cents"],previous,f"Void sale #{sale_id}","sale",sale_id)
             c.execute(
                 "INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",
                 (now_iso(),"sale_voided",f"sale_id={sale_id};session_id={sale['session_id']};amount={sale['total_cents']};reason={reason}")
@@ -248,6 +305,17 @@ class Database:
             expenses=c.execute("SELECT COALESCE(SUM(amount_cents),0) FROM expenses e JOIN sessions x ON x.id=e.session_id WHERE x.business_date BETWEEN ? AND ?",(start,end)).fetchone()[0]
             orders=c.execute("SELECT COUNT(*) FROM sales s JOIN sessions x ON x.id=s.session_id WHERE x.business_date BETWEEN ? AND ? AND s.status='completed'",(start,end)).fetchone()[0]
             return {"sales":sales,"expenses":expenses,"orders":orders,"net_cash_flow":sales-expenses}
+    def cash_ledger(self,session_id,limit=500):
+        with self.connect() as c:
+            return c.execute(
+                "SELECT * FROM cash_transactions WHERE session_id=? ORDER BY id DESC LIMIT ?",
+                (session_id,limit)
+            ).fetchall()
+
+    def integrity_check(self):
+        with self.connect() as c:
+            return c.execute("PRAGMA integrity_check").fetchone()[0]
+
     def recent_sessions(self,limit=100):
         with self.connect() as c:
             return c.execute("SELECT x.*,(SELECT COALESCE(SUM(total_cents),0) FROM sales s WHERE s.session_id=x.id AND s.status='completed') sales_total,(SELECT COALESCE(SUM(amount_cents),0) FROM expenses e WHERE e.session_id=x.id) expense_total FROM sessions x ORDER BY x.id DESC LIMIT ?",(limit,)).fetchall()
