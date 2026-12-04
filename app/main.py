@@ -175,6 +175,8 @@ class MainWindow(QMainWindow):
         run=QPushButton(self.tr("عرض","Show")); run.clicked.connect(self.update_report); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); l.addLayout(bar)
         self.report_cards=QHBoxLayout(); l.addLayout(self.report_cards)
         self.report_text=QLabel(); self.report_text.setObjectName("report"); l.addWidget(self.report_text)
+        self.sales_breakdown_btn=QPushButton(self.tr("تفاصيل المبيعات حسب المنتجات","Sales breakdown by product"))
+        self.sales_breakdown_btn.setObjectName("primary"); self.sales_breakdown_btn.clicked.connect(self.show_products_summary_dialog); l.addWidget(self.sales_breakdown_btn)
         self.cash_summary=QLabel(); self.cash_summary.setObjectName("report"); l.addWidget(self.cash_summary)
         l.addWidget(QLabel(self.tr("ملخص المنتجات المباعة","Products sold breakdown")))
         self.product_totals_table=QTableWidget(0,3); self.product_totals_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية المباعة","Qty sold"),self.tr("إجمالي المبيعات","Sales total")]); self.product_totals_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.product_totals_table,1)
@@ -393,6 +395,27 @@ class MainWindow(QMainWindow):
             vals=[str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),sale["status"]]
             for j,v in enumerate(vals):self.sales_table.setItem(i,j,QTableWidgetItem(v))
 
+    def show_products_summary_dialog(self):
+        today=date.today(); idx=self.period.currentIndex()
+        if idx==0:start=end=today
+        elif idx==1:start=today-timedelta(days=today.weekday());end=today
+        elif idx==2:start=today.replace(day=1);end=today
+        else:start=today.replace(month=1,day=1);end=today
+        rows=self.db.report_product_totals(start.isoformat(),end.isoformat())
+        dialog=QDialog(self); dialog.setWindowTitle(self.tr("تفاصيل المنتجات المباعة","Products sold details")); dialog.resize(760,560)
+        layout=QVBoxLayout(dialog)
+        total=self.db.report(start.isoformat(),end.isoformat())
+        layout.addWidget(QLabel(self.tr("مجموع المبيعات: ","Total sales: ")+money(total["sales"])))
+        table=QTableWidget(len(rows),3)
+        table.setHorizontalHeaderLabels([self.tr("اسم المنتج","Product name"),self.tr("الكمية المباعة","Quantity sold"),self.tr("إجمالي المبيعات","Sales total")])
+        table.setEditTriggers(QTableWidget.NoEditTriggers); table.setSelectionBehavior(QTableWidget.SelectRows)
+        table.horizontalHeader().setStretchLastSection(True)
+        for i,item in enumerate(rows):
+            values=(item["product_name"],str(item["quantity"]),money(item["total"]))
+            for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
+        layout.addWidget(table)
+        close=QPushButton(self.tr("إغلاق","Close")); close.clicked.connect(dialog.accept); layout.addWidget(close)
+        dialog.exec()
     def show_sale_details(self):
         row=self.sales_table.currentRow()
         if row<0:
