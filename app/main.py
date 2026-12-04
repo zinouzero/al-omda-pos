@@ -416,45 +416,49 @@ class MainWindow(QMainWindow):
             for j,value in enumerate(vals):self.expenses_table.setItem(i,j,QTableWidgetItem(value))
 
     def add_expense(self):
-        s=self.db.current_session()
-        if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
+        session=self.db.current_session()
+        if not session:
+            QMessageBox.warning(self,self.tr("المصاريف","Expenses"),self.tr("افتح الصندوق أولاً","Open the cash session first")); return
         amount=self.exp_amount.value()*100
         category=self.exp_cat.currentData() or self.exp_cat.currentText()
         category_label=self.exp_cat.currentText()
         note=self.exp_note.text().strip()
-        expected=self.db.session_totals(s["id"])["expected"]
-        if QMessageBox.question(self,self.tr("تأكيد المصروف","Confirm expense"),self.tr(
-            f"تأكيد إخراج {money(amount)} للصنف: {category_label}؟\\nالرصيد بعد العملية: {money(expected-amount)}",
-            f"Confirm expense of {money(amount)} for {category_label}?\\nBalance after transaction: {money(expected-amount)}"
-        ))!=QMessageBox.Yes:return
+        expected=self.db.session_totals(session["id"])["expected"]
+        message=self.tr(
+            f"تأكيد إخراج {money(amount)} للصنف: {category_label}؟"+chr(10)+f"الرصيد بعد العملية: {money(expected-amount)}",
+            f"Confirm expense of {money(amount)} for {category_label}?"+chr(10)+f"Balance after transaction: {money(expected-amount)}"
+        )
+        if QMessageBox.question(self,self.tr("تأكيد المصروف","Confirm expense"),message)!=QMessageBox.Yes:return
         try:
-            self.db.add_expense(s["id"],category,amount,note)
-            self.refresh_daily_stats();self.refresh_expenses()
-            self.exp_amount.setValue(1);self.exp_note.clear()
-            QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
+            self.db.add_expense(session["id"],category,amount,note)
+            self.refresh_daily_stats(); self.refresh_expenses(); self.update_report()
+            self.exp_amount.setValue(1); self.exp_note.clear()
+            QMessageBox.information(self,self.tr("المصاريف","Expenses"),self.tr("تم تسجيل المصروف بنجاح","Expense recorded successfully"))
         except Exception as exc:
-            QMessageBox.critical(self,"Expense",str(exc))
+            QMessageBox.critical(self,self.tr("خطأ في تسجيل المصروف","Expense error"),str(exc))
+
     def update_report(self):
         if not hasattr(self,"sales_metric"): return
-        today=date.today(); idx=self.period.currentIndex() if hasattr(self,"period") else 0
+        today=date.today(); idx=self.period.currentIndex()
         if idx==0: start=end=today
         elif idx==1: start=today-timedelta(days=today.weekday()); end=today
         elif idx==2: start=today.replace(day=1); end=today
         else: start=today.replace(month=1,day=1); end=today
         start_text=start.isoformat(); end_text=end.isoformat()
         report=self.db.report(start_text,end_text)
-        self.sales_metric.setText(self.tr("المبيعات\\nانقر لعرض المنتجات\\n","Sales\\nClick to view products\\n")+money(report["sales"]))
-        self.expenses_metric.setText(self.tr("المصاريف","Expenses")+"\\n"+money(report["expenses"]))
-        self.orders_metric.setText(self.tr("عدد الطلبات","Orders")+"\\n"+str(report["orders"]))
-        self.net_metric.setText(self.tr("صافي حركة المبيعات والمصاريف","Net sales movement")+"\\n"+money(report["net_cash_flow"]))
+        nl=chr(10)
+        self.sales_metric.setText(self.tr("المبيعات","Sales")+nl+self.tr("اضغط لعرض المنتجات المباعة","Open products sold")+nl+money(report["sales"]))
+        self.expenses_metric.setText(self.tr("المصاريف","Expenses")+nl+money(report["expenses"]))
+        self.orders_metric.setText(self.tr("عدد الطلبات","Orders")+nl+str(report["orders"]))
+        self.net_metric.setText(self.tr("صافي الحركة","Net movement")+nl+money(report["net_cash_flow"]))
         current=self.db.current_session()
         if current:
             totals=self.db.session_totals(current["id"])
             self.cash_summary.setText(
-                self.tr("الجلسة المفتوحة رقم ","Open session #")+str(current["id"])+"\\n"+
-                self.tr("المبلغ الافتتاحي: ","Opening cash: ")+money(totals["opening"])+"    •    "+
-                self.tr("المبيعات: ","Sales: ")+money(totals["sales"])+"    •    "+
-                self.tr("المصاريف: ","Expenses: ")+money(totals["expenses"])+"\\n"+
+                self.tr("الجلسة المفتوحة رقم ","Open session #")+str(current["id"])+nl+
+                self.tr("المبلغ الافتتاحي: ","Opening cash: ")+money(totals["opening"])+ "    •    "+
+                self.tr("المبيعات: ","Sales: ")+money(totals["sales"])+ "    •    "+
+                self.tr("المصاريف: ","Expenses: ")+money(totals["expenses"])+nl+
                 self.tr("الرصيد المتوقع حالياً: ","Current expected cash: ")+money(totals["expected"])
             )
         else:
@@ -484,6 +488,7 @@ class MainWindow(QMainWindow):
             status=self.tr("مكتملة","Completed") if sale["status"]=="completed" else self.tr("ملغاة","Voided")
             values=(str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),status)
             for j,value in enumerate(values): self.sales_table.setItem(i,j,QTableWidgetItem(value))
+
     def show_sale_details(self):
         row=self.sales_table.currentRow()
         if row<0:
@@ -625,20 +630,26 @@ class MainWindow(QMainWindow):
             try:self.db.restore(Path(p));QMessageBox.information(self,"Restore","Restart the application to load restored data.")
             except Exception as e:QMessageBox.critical(self,"Restore",str(e))
     def close_cash_session(self):
-        s=self.db.current_session()
-        if not s:return
-        t=self.db.session_totals(s["id"])
-        d=AmountDialog(self.tr("إغلاق الصندوق","Close cash session"),self.tr(f"المبلغ الفعلي (المتوقع {money(t['expected'])})",f"Counted cash (expected {money(t['expected'])})"),rtl=self.rtl)
-        if d.exec()==QDialog.Accepted:
-            counted=d.amount.value()*100
-            variance=counted-t["expected"]
-            if QMessageBox.question(self,self.tr("تأكيد إغلاق الصندوق","Confirm cash closing"),self.tr(
-                f"المتوقع: {money(t['expected'])}\\nالمعدود: {money(counted)}\\nالفارق: {money(variance)}\\nتأكيد إغلاق الصندوق؟",
-                f"Expected: {money(t['expected'])}\\nCounted: {money(counted)}\\nVariance: {money(variance)}\\nConfirm closing?"
-            ))!=QMessageBox.Yes:return
-            result=self.db.close_session(s["id"],counted)
-            QMessageBox.information(self,"Closing",f"Expected: {money(result['expected'])}\nCounted: {money(result['counted'])}\nDifference: {money(result['variance'])}")
-            self.refresh_session();self.update_report();self.refresh_daily_stats()
+        session=self.db.current_session()
+        if not session:return
+        totals=self.db.session_totals(session["id"])
+        dialog=AmountDialog(self.tr("إغلاق الصندوق","Close cash session"),self.tr(f"المبلغ الفعلي (المتوقع {money(totals['expected'])})",f"Counted cash (expected {money(totals['expected'])})"),rtl=self.rtl)
+        if dialog.exec()!=QDialog.Accepted:return
+        counted=dialog.amount.value()*100
+        variance=counted-totals["expected"]
+        message=self.tr(
+            f"المتوقع: {money(totals['expected'])}"+chr(10)+f"المعدود: {money(counted)}"+chr(10)+f"الفارق: {money(variance)}"+chr(10)+"تأكيد إغلاق الصندوق؟",
+            f"Expected: {money(totals['expected'])}"+chr(10)+f"Counted: {money(counted)}"+chr(10)+f"Variance: {money(variance)}"+chr(10)+"Confirm cash closing?"
+        )
+        if QMessageBox.question(self,self.tr("تأكيد إغلاق الصندوق","Confirm cash closing"),message)!=QMessageBox.Yes:return
+        result=self.db.close_session(session["id"],counted)
+        receipt=self.tr(
+            f"المبلغ المتوقع: {money(result['expected'])}"+chr(10)+f"المبلغ المعدود: {money(result['counted'])}"+chr(10)+f"الفارق: {money(result['variance'])}",
+            f"Expected: {money(result['expected'])}"+chr(10)+f"Counted: {money(result['counted'])}"+chr(10)+f"Variance: {money(result['variance'])}"
+        )
+        QMessageBox.information(self,self.tr("تم إغلاق الصندوق","Cash session closed"),receipt)
+        self.refresh_session(); self.update_report(); self.refresh_daily_stats()
+
     def closeEvent(self,event):
         if getattr(self,"_switching",False):
             event.accept();return
