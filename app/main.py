@@ -35,46 +35,51 @@ def display_timestamp(value: str) -> str:
 class PinDialog(QDialog):
     def __init__(self, db: Database):
         super().__init__(); self.db=db
-        self.setWindowTitle("Login")
-        self.setMinimumWidth(320)
+        self.rtl=db.setting("language","ar")=="ar"
+        tr=lambda ar,en: ar if self.rtl else en
+        self.setLayoutDirection(Qt.RightToLeft if self.rtl else Qt.LeftToRight)
+        self.setWindowTitle(tr("تسجيل الدخول","Login")); self.setMinimumWidth(360)
         layout=QVBoxLayout(self)
-        layout.addWidget(QLabel("Enter cashier PIN / أدخل الرمز"))
+        layout.addWidget(QLabel(tr("أدخل الرقم السري للصندوق","Enter cashier PIN")))
         self.pin=QLineEdit(); self.pin.setEchoMode(QLineEdit.Password); self.pin.setMaxLength(12)
-        self.pin.returnPressed.connect(self.accept); layout.addWidget(self.pin)
+        self.pin.setPlaceholderText(tr("الرقم السري","PIN")); self.pin.returnPressed.connect(self.accept); layout.addWidget(self.pin)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText(tr("دخول","Login")); buttons.button(QDialogButtonBox.Cancel).setText(tr("إلغاء","Cancel"))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
     def accept(self):
         if self.db.verify_pin(self.pin.text()): super().accept()
         else: QMessageBox.warning(self,"PIN","Incorrect PIN / الرمز غير صحيح"); self.pin.clear()
-
 class AmountDialog(QDialog):
-    def __init__(self,title,label,default=0):
-        super().__init__(); self.setWindowTitle(title)
+    def __init__(self,title,label,default=0,rtl=True):
+        super().__init__(); self.setWindowTitle(title); self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
         form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default); self.amount.setSuffix(" DA")
         form.addRow(label,self.amount)
-        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
-
+        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Ok).setText("تأكيد" if rtl else "Confirm"); buttons.button(QDialogButtonBox.Cancel).setText("إلغاء" if rtl else "Cancel")
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
 class ProductDialog(QDialog):
-    def __init__(self,db,product=None):
-        super().__init__(); self.db=db; self.product=product; self.image=""
-        self.setWindowTitle("Product / المنتج"); form=QFormLayout(self)
-        self.cat=QComboBox(); self.cats=db.categories()
+    def __init__(self,db,product=None,rtl=True):
+        super().__init__(); self.db=db; self.product=product; self.image=""; self.rtl=rtl
+        self.tr=lambda ar,en: ar if self.rtl else en
+        self.setWindowTitle(self.tr("بيانات المنتج","Product details")); self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        form=QFormLayout(self); self.cat=QComboBox(); self.cats=db.categories()
         for c in self.cats: self.cat.addItem(c["name_ar"],c["id"])
         self.ar=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000); self.price.setSuffix(" DA")
-        self.image_label=QLabel("No image")
-        pick=QPushButton("Choose image"); pick.clicked.connect(self.pick_image)
+        self.image_label=QLabel(self.tr("لم تُحدد صورة","No image selected")); self.image_label.setMinimumHeight(28)
+        pick=QPushButton(self.tr("اختيار صورة","Choose image")); pick.clicked.connect(self.pick_image)
         if product:
             self.ar.setText(product["name_ar"]); self.price.setValue(product["price_cents"]//100); self.image=product["image_path"]
             ix=self.cat.findData(product["category_id"])
-            if ix>=0:self.cat.setCurrentIndex(ix)
-            self.image_label.setText(Path(self.image).name if self.image else "No image")
-        self.ar.setPlaceholderText("Product name / اسم المنتج")
-        form.addRow("الصنف",self.cat); form.addRow("اسم المنتج",self.ar); form.addRow("السعر",self.price); form.addRow(self.image_label,pick)
-        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
+            if ix>=0: self.cat.setCurrentIndex(ix)
+            self.image_label.setText(Path(self.image).name if self.image else self.tr("لم تُحدد صورة","No image selected"))
+        self.ar.setPlaceholderText(self.tr("أدخل اسم المنتج","Enter product name"))
+        form.addRow(self.tr("الصنف","Category"),self.cat); form.addRow(self.tr("اسم المنتج","Product name"),self.ar); form.addRow(self.tr("السعر","Price"),self.price); form.addRow(self.image_label,pick)
+        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
+        buttons.button(QDialogButtonBox.Save).setText(self.tr("حفظ","Save")); buttons.button(QDialogButtonBox.Cancel).setText(self.tr("إلغاء","Cancel"))
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
     def pick_image(self):
-        p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
-        if p:self.image=p; self.image_label.setText(Path(p).name)
-
+        p,_=QFileDialog.getOpenFileName(self,self.tr("صورة المنتج","Product image"),"","Images (*.png *.jpg *.jpeg *.webp)")
+        if p: self.image=p; self.image_label.setText(Path(p).name)
 class CheckoutDialog(QDialog):
     def __init__(self, items, subtotal_cents, expected_cash_cents, rtl=False, parent=None):
         super().__init__(parent)
@@ -292,7 +297,7 @@ class MainWindow(QMainWindow):
 
     def opening_session_dialog(self):
         if self.db.current_session():return
-        d=AmountDialog("Open cash session",self.tr("مبلغ بداية الصندوق","Opening cash"))
+        d=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("مبلغ بداية الصندوق","Opening cash"),rtl=self.rtl)
         if d.exec()==QDialog.Accepted:
             opening=d.amount.value()*100
             if QMessageBox.question(self,"Confirm",self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?"))!=QMessageBox.Yes:return
@@ -528,7 +533,7 @@ class MainWindow(QMainWindow):
             vals=[str(p["id"]),p["name_ar"],money(p["price_cents"])]
             for j,v in enumerate(vals):self.product_table.setItem(i,j,QTableWidgetItem(v))
     def add_product(self):
-        d=ProductDialog(self.db)
+        d=ProductDialog(self.db,rtl=self.rtl)
         if d.exec()==QDialog.Accepted and d.ar.text().strip() and d.cat.currentData() is not None:
             self.db.save_product(None,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
     def edit_product(self):
@@ -536,7 +541,7 @@ class MainWindow(QMainWindow):
         if r<0:return
         pid=int(self.product_table.item(r,0).text());p=next((x for x in self.db.products() if x["id"]==pid),None)
         if p:
-            d=ProductDialog(self.db,p)
+            d=ProductDialog(self.db,p,self.rtl)
             if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
     def disable_product(self):
         r=self.product_table.currentRow()
