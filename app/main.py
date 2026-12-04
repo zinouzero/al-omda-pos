@@ -407,52 +407,55 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self,"Expense",str(exc))
     def update_report(self):
-        if not hasattr(self,"report_text"):return
-        today=date.today();idx=self.period.currentIndex() if hasattr(self,"period") else 0
-        if idx==0:start=end=today
-        elif idx==1:start=today-timedelta(days=today.weekday());end=today
-        elif idx==2:start=today.replace(day=1);end=today
-        else:start=today.replace(month=1,day=1);end=today
-        r=self.db.report(start.isoformat(),end.isoformat())
-        self.report_text.setText(f"{self.tr('المبيعات','Sales')}: {money(r['sales'])}     {self.tr('المصاريف','Expenses')}: {money(r['expenses'])}     {self.tr('الطلبات','Orders')}: {r['orders']}     {self.tr('صافي الحركة','Net cash flow')}: {money(r['net_cash_flow'])}")
-        opening=self.db.report_opening_cash(start.isoformat(),end.isoformat())
+        if not hasattr(self,"report_text") and not hasattr(self,"sales_metric"): return
+        today=date.today(); idx=self.period.currentIndex() if hasattr(self,"period") else 0
+        if idx==0: start=end=today
+        elif idx==1: start=today-timedelta(days=today.weekday()); end=today
+        elif idx==2: start=today.replace(day=1); end=today
+        else: start=today.replace(month=1,day=1); end=today
+        start_text=start.isoformat(); end_text=end.isoformat()
+        report=self.db.report(start_text,end_text)
+        self.sales_metric.setText(self.tr("المبيعات\\nانقر لعرض المنتجات\\n","Sales\\nClick to view products\\n")+money(report["sales"]))
+        self.expenses_metric.setText(self.tr("المصاريف","Expenses")+"\\n"+money(report["expenses"]))
+        self.orders_metric.setText(self.tr("عدد الطلبات","Orders")+"\\n"+str(report["orders"]))
+        self.net_metric.setText(self.tr("صافي حركة المبيعات والمصاريف","Net sales movement")+"\\n"+money(report["net_cash_flow"]))
         current=self.db.current_session()
-        current_cash=self.db.session_totals(current["id"])["expected"] if current else 0
-        self.cash_summary.setText(f"{self.tr('مجموع المبلغ الأولي للصناديق','Total opening cash')}: {money(opening)}    •    {self.tr('الرصيد الحالي المتوقع','Current expected cash')}: {money(current_cash)}")
-        product_rows=self.db.report_product_totals(start.isoformat(),end.isoformat())
+        if current:
+            totals=self.db.session_totals(current["id"])
+            self.cash_summary.setText(
+                self.tr("الجلسة المفتوحة رقم ","Open session #")+str(current["id"])+"\\n"+
+                self.tr("المبلغ الافتتاحي: ","Opening cash: ")+money(totals["opening"])+"    •    "+
+                self.tr("المبيعات: ","Sales: ")+money(totals["sales"])+"    •    "+
+                self.tr("المصاريف: ","Expenses: ")+money(totals["expenses"])+"\\n"+
+                self.tr("الرصيد المتوقع حالياً: ","Current expected cash: ")+money(totals["expected"])
+            )
+        else:
+            self.cash_summary.setText(self.tr("لا توجد جلسة صندوق مفتوحة حالياً. افتح الصندوق لعرض مبلغ البداية والرصيد المتوقع.","No cash session is currently open. Open a session to see its opening and expected balance."))
+
+        product_rows=self.db.report_product_totals(start_text,end_text)
         self.product_totals_table.setRowCount(len(product_rows))
         for i,item in enumerate(product_rows):
-            for j,value in enumerate((item["product_name"],str(item["quantity"]),money(item["total"]))): self.product_totals_table.setItem(i,j,QTableWidgetItem(value))
-        rows=self.db.recent_sessions();self.sessions_table.setRowCount(len(rows))
-        for i,x in enumerate(rows):
-            vals=[display_timestamp(x["opened_at"]),self.tr("مفتوح" if x["status"]=="open" else "مغلق","Open" if x["status"]=="open" else "Closed"),money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
-            for j,v in enumerate(vals):self.sessions_table.setItem(i,j,QTableWidgetItem(v))
-        sales=self.db.recent_sales(100);self.sales_table.setRowCount(len(sales))
-        for i,sale in enumerate(sales):
-            vals=[str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),sale["status"]]
-            for j,v in enumerate(vals):self.sales_table.setItem(i,j,QTableWidgetItem(v))
-
-    def show_products_summary_dialog(self):
-        today=date.today(); idx=self.period.currentIndex()
-        if idx==0:start=end=today
-        elif idx==1:start=today-timedelta(days=today.weekday());end=today
-        elif idx==2:start=today.replace(day=1);end=today
-        else:start=today.replace(month=1,day=1);end=today
-        rows=self.db.report_product_totals(start.isoformat(),end.isoformat())
-        dialog=QDialog(self); dialog.setWindowTitle(self.tr("تفاصيل المنتجات المباعة","Products sold details")); dialog.resize(760,560)
-        layout=QVBoxLayout(dialog)
-        total=self.db.report(start.isoformat(),end.isoformat())
-        layout.addWidget(QLabel(self.tr("مجموع المبيعات: ","Total sales: ")+money(total["sales"])))
-        table=QTableWidget(len(rows),3)
-        table.setHorizontalHeaderLabels([self.tr("اسم المنتج","Product name"),self.tr("الكمية المباعة","Quantity sold"),self.tr("إجمالي المبيعات","Sales total")])
-        table.setEditTriggers(QTableWidget.NoEditTriggers); table.setSelectionBehavior(QTableWidget.SelectRows)
-        table.horizontalHeader().setStretchLastSection(True)
-        for i,item in enumerate(rows):
             values=(item["product_name"],str(item["quantity"]),money(item["total"]))
-            for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
-        layout.addWidget(table)
-        close=QPushButton(self.tr("إغلاق","Close")); close.clicked.connect(dialog.accept); layout.addWidget(close)
-        dialog.exec()
+            for j,value in enumerate(values): self.product_totals_table.setItem(i,j,QTableWidgetItem(value))
+
+        sessions=self.db.recent_sessions(200); self.sessions_table.setRowCount(len(sessions))
+        for i,session in enumerate(sessions):
+            expected=session["expected_cash_cents"]
+            if session["status"]=="open": expected=self.db.session_totals(session["id"])["expected"]
+            values=(
+                str(session["id"]),display_timestamp(session["opened_at"]),
+                self.tr("مفتوحة","Open") if session["status"]=="open" else self.tr("مغلقة","Closed"),
+                money(session["opening_cash_cents"]),money(session["sales_total"]),money(session["expense_total"]),
+                money(expected or 0),money(session["counted_cash_cents"]) if session["counted_cash_cents"] is not None else "—",
+                money(session["variance_cents"]) if session["variance_cents"] is not None else "—"
+            )
+            for j,value in enumerate(values): self.sessions_table.setItem(i,j,QTableWidgetItem(value))
+
+        sales=self.db.recent_sales(200); self.sales_table.setRowCount(len(sales))
+        for i,sale in enumerate(sales):
+            status=self.tr("مكتملة","Completed") if sale["status"]=="completed" else self.tr("ملغاة","Voided")
+            values=(str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),status)
+            for j,value in enumerate(values): self.sales_table.setItem(i,j,QTableWidgetItem(value))
     def show_sale_details(self):
         row=self.sales_table.currentRow()
         if row<0:
