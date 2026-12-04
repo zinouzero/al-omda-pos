@@ -63,20 +63,26 @@ class ProductDialog(QDialog):
         for c in self.cats: self.cat.addItem(c["name_ar"],c["id"])
         self.ar=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000); self.price.setSuffix(" DA")
         self.image_label=QLabel(self.tr("لم تُحدد صورة","No image selected")); self.image_label.setMinimumHeight(28)
+        self.image_preview=QLabel(); self.image_preview.setFixedSize(190,120); self.image_preview.setAlignment(Qt.AlignCenter)
+        self.image_preview.setStyleSheet("background:#202228;border:1px solid #454851;border-radius:8px;")
         pick=QPushButton(self.tr("اختيار صورة","Choose image")); pick.clicked.connect(self.pick_image)
         if product:
             self.ar.setText(product["name_ar"]); self.price.setValue(product["price_cents"]//100); self.image=product["image_path"]
             ix=self.cat.findData(product["category_id"])
             if ix>=0: self.cat.setCurrentIndex(ix)
             self.image_label.setText(Path(self.image).name if self.image else self.tr("لم تُحدد صورة","No image selected"))
+            if self.image and Path(self.image).exists(): self.image_preview.setPixmap(QIcon(self.image).pixmap(QSize(180,110)))
         self.ar.setPlaceholderText(self.tr("أدخل اسم المنتج","Enter product name"))
-        form.addRow(self.tr("الصنف","Category"),self.cat); form.addRow(self.tr("اسم المنتج","Product name"),self.ar); form.addRow(self.tr("السعر","Price"),self.price); form.addRow(self.image_label,pick)
+        form.addRow(self.tr("الصنف","Category"),self.cat); form.addRow(self.tr("اسم المنتج","Product name"),self.ar); form.addRow(self.tr("السعر","Price"),self.price); form.addRow(self.tr("صورة المنتج","Product image"),self.image_preview); form.addRow(self.image_label,pick)
         buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
         buttons.button(QDialogButtonBox.Save).setText(self.tr("حفظ","Save")); buttons.button(QDialogButtonBox.Cancel).setText(self.tr("إلغاء","Cancel"))
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
     def pick_image(self):
         p,_=QFileDialog.getOpenFileName(self,self.tr("صورة المنتج","Product image"),"","Images (*.png *.jpg *.jpeg *.webp)")
-        if p: self.image=p; self.image_label.setText(Path(p).name)
+        if p:
+            self.image=p
+            self.image_label.setText(Path(p).name)
+            self.image_preview.setPixmap(QIcon(p).pixmap(QSize(180,110)))
 class CheckoutDialog(QDialog):
     def __init__(self, items, subtotal_cents, expected_cash_cents, rtl=False, parent=None):
         super().__init__(parent)
