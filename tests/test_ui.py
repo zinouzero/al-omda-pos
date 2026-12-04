@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication, QTableWidget, QLabel
 
 from app.database import Database
 from app.branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image
-from app.main import (AmountDialog, CheckoutDialog, MainWindow, WindowsTitleBarFilter, install_windows_titlebar_filter, build_app_icon, money)
+from app.main import (AmountDialog, CheckoutDialog, MainWindow, ReceiptPreviewDialog, WindowsTitleBarFilter, install_windows_titlebar_filter, build_app_icon, money)
 
 
 class POSUserInterfaceSmokeTests(unittest.TestCase):
@@ -63,6 +63,46 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.window.products_scroll.resize(900, 600)
         self.window.relayout_product_cards()
         self.assertEqual(self.window.products_grid.count(), 3)
+
+    def test_receipt_preview_switches_between_58mm_80mm_and_a4(self):
+        previews = {
+            58: "<html><body>58 mm ticket preview</body></html>",
+            80: "<html><body>80 mm ticket preview</body></html>",
+            -1: "<html><body>A4 receipt preview</body></html>",
+        }
+        dialog = ReceiptPreviewDialog(previews, 80, True, brand_logo_image(), self.window)
+        self.assertEqual(dialog.paper_width.currentData(), 80)
+        self.assertIn("80 mm ticket preview", dialog.preview.toHtml())
+        dialog.paper_width.setCurrentIndex(dialog.paper_width.findData(58))
+        self.assertEqual(dialog.paper_width.currentData(), 58)
+        self.assertIn("58 mm ticket preview", dialog.preview.toHtml())
+        dialog.paper_width.setCurrentIndex(dialog.paper_width.findData(-1))
+        self.assertEqual(dialog.paper_width.currentData(), -1)
+        self.assertIn("A4 receipt preview", dialog.preview.toHtml())
+        dialog.reject()
+
+    def test_receipt_html_contains_brand_logo_order_lines_and_totals(self):
+        sale = {
+            "id": 17,
+            "created_at": "2026-12-04T17:35:42",
+            "total_cents": 24_000,
+            "discount_cents": 3_000,
+        }
+        items = [{
+            "product_name": "شاورما دجاج",
+            "quantity": 2,
+            "unit_price_cents": 13_500,
+            "line_total_cents": 27_000,
+        }]
+        html_80 = self.window.build_receipt_html(sale, items, 80)
+        html_58 = self.window.build_receipt_html(sale, items, 58)
+        self.assertIn("brand-logo", html_80)
+        self.assertIn(BRAND_NAME_AR, html_80)
+        self.assertIn("Receipt #: ", html_80)
+        self.assertIn("27,000.00 DA", html_80)
+        self.assertIn("24,000.00 DA", html_80)
+        self.assertIn("شاورما دجاج", html_58)
+        self.assertIn("Unit: ", html_58)
 
     def test_reports_have_named_separate_tabs_and_readonly_tables(self):
         self.assertEqual(self.window.report_tabs.count(), 4)
