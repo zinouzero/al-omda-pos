@@ -319,7 +319,9 @@ class MainWindow(QMainWindow):
             f"<p>{html.escape(sale['created_at'])} · #{sale['id']}</p>"
             "<table width='100%' cellspacing='5'><tr><th>Product</th><th>Qty</th><th>Total</th></tr>"
             f"{rows}</table><hr>"
-            f"<h3>{self.tr('المجموع','TOTAL')}: {money(sale['total_cents'])}</h3>"
+            f"<p>{self.tr('المجموع الفرعي','Subtotal')}: {money(sale['total_cents']+sale['discount_cents'])}</p>"
+            f"<p>{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}</p>"
+            f"<h3>{self.tr('المبلغ النهائي','FINAL TOTAL')}: {money(sale['total_cents'])}</h3>"
             f"<p>{self.tr('شكراً لزيارتكم','Thank you for your visit')}</p>"
             "</body></html>"
         )
