@@ -1,18 +1,19 @@
 # Al Omda POS
 
-Offline-first Windows point-of-sale application for Al Omda Shawarma.
+Generic, offline-first Windows restaurant POS designed to be branded by the distributor before delivery to each restaurant.
 
 ## Scope
 - Cash sales only.
 - Product categories and products with optional images and editable prices.
 - Current order/cart with quantity editing, line removal and sale confirmation.
 - Daily cash session: opening cash, expenses, closing count and variance.
-- Daily, weekly, monthly and yearly reports with archived sessions.
+- Separate report tabs for financial overview, products sold, cash sessions and sales archive.
 - Arabic (RTL) and English (LTR).
 - Local SQLite database, ZIP backup and restore including product images.
 - Printable receipts for completed sales.
 - Cashier PIN stored using salted PBKDF2; legacy prototype PIN hashes are upgraded after successful login.
-- Critical cash operations recorded in an audit log.
+- Critical cash operations recorded in an audit log and cash movement ledger.
+- Customer-facing settings do not expose restaurant name or logo changes; the distributor prepares branding before delivery.
 - No inventory, stock, suppliers, purchasing, online services or electronic payments.
 
 ## Development
