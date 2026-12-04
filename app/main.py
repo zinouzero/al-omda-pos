@@ -62,7 +62,8 @@ class ProductDialog(QDialog):
             ix=self.cat.findData(product["category_id"])
             if ix>=0:self.cat.setCurrentIndex(ix)
             self.image_label.setText(Path(self.image).name if self.image else "No image")
-        form.addRow("Category",self.cat); form.addRow("Arabic name",self.ar); form.addRow("English name",self.en); form.addRow("Price",self.price); form.addRow(self.image_label,pick)
+        self.ar.setPlaceholderText("Product name / اسم المنتج")
+        form.addRow("Category / الصنف",self.cat); form.addRow("Product name / اسم المنتج",self.ar); form.addRow("Price / السعر",self.price); form.addRow(self.image_label,pick)
         buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
     def pick_image(self):
         p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
@@ -97,12 +98,12 @@ class CheckoutDialog(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
-        self.setWindowTitle(db.setting("restaurant_name","العمدة شاورما")+" — POS"); self.resize(1360,820); self.setMinimumSize(1050,650)
+        self.setWindowTitle("Al Omda POS"); self.resize(1360,820); self.setMinimumSize(1050,650)
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
         self.brand_logo=QLabel(); self.brand_logo.setAlignment(Qt.AlignCenter); navl.addWidget(self.brand_logo)
-        self.brand_label=QLabel(self.db.setting("restaurant_name","العمدة شاورما")); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
+        self.brand_label=QLabel("Al Omda POS"); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
         logo_path=self.db.setting("logo_path","")
         if logo_path and Path(logo_path).exists():
             self.brand_logo.setPixmap(QPixmap(logo_path).scaled(112,72,Qt.KeepAspectRatio,Qt.SmoothTransformation))
@@ -112,7 +113,6 @@ class MainWindow(QMainWindow):
         navl.addStretch(); self.session_label=QLabel(); navl.addWidget(self.session_label)
         self.open_session_btn=QPushButton(self.tr("فتح الصندوق","Open cash session")); self.open_session_btn.clicked.connect(self.opening_session_dialog); navl.addWidget(self.open_session_btn)
         self.close_session_btn=QPushButton(self.tr("إغلاق الصندوق","Close cash session")); self.close_session_btn.clicked.connect(self.close_cash_session); navl.addWidget(self.close_session_btn)
-        self.lang_btn=QPushButton("English" if self.rtl else "العربية"); self.lang_btn.clicked.connect(self.toggle_language); navl.addWidget(self.lang_btn)
         outer.addWidget(self.nav)
         self.stack=QStackedWidget(); outer.addWidget(self.stack,1)
         self.pages={}
@@ -187,9 +187,7 @@ class MainWindow(QMainWindow):
         self.category_table=QTableWidget(0,3);self.category_table.setHorizontalHeaderLabels(["ID","Arabic","English"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
         tabs.addTab(products,self.tr("المنتجات","Products"))
         general=QWidget(); gl=QVBoxLayout(general)
-        self.restaurant_name=QLineEdit(self.db.setting("restaurant_name","العمدة شاورما")); save_name=QPushButton(self.tr("حفظ اسم المطعم","Save restaurant name")); save_name.clicked.connect(self.save_restaurant_name)
-        gl.addWidget(QLabel(self.tr("اسم المطعم","Restaurant name")));gl.addWidget(self.restaurant_name);gl.addWidget(save_name)
-        logo=QPushButton(self.tr("اختيار شعار المطعم","Choose restaurant logo"));logo.clicked.connect(self.choose_restaurant_logo);gl.addWidget(logo)
+        language=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"));language.clicked.connect(self.toggle_language);gl.addWidget(language)
         accent=QPushButton(self.tr("تغيير اللون الرئيسي","Change accent color"));accent.clicked.connect(self.choose_accent_color);gl.addWidget(accent)
         pin=QPushButton(self.tr("تغيير الرقم السري","Change cashier PIN"));pin.clicked.connect(self.change_pin);gl.addWidget(pin)
         backup=QPushButton(self.tr("إنشاء نسخة احتياطية","Create backup"));backup.clicked.connect(self.backup);restore=QPushButton(self.tr("استرجاع نسخة احتياطية","Restore backup"));restore.clicked.connect(self.restore)
@@ -201,7 +199,10 @@ class MainWindow(QMainWindow):
 
     def toggle_language(self):
         self.db.set_setting("language","en" if self.rtl else "ar")
-        QMessageBox.information(self,"Language",self.tr("سيتم تطبيق اللغة عند إعادة تشغيل البرنامج.","Language will apply after restarting the application."))
+        replacement=MainWindow(self.db)
+        replacement.show()
+        self._switching=True
+        self.close()
     def show_page(self,key):
         self.stack.setCurrentWidget(self.pages[key])
         for k,b in self.nav_buttons:b.setChecked(k==key)
@@ -382,19 +383,19 @@ class MainWindow(QMainWindow):
         if not hasattr(self,"product_table"):return
         rows=self.db.products();self.product_table.setRowCount(len(rows))
         for i,p in enumerate(rows):
-            vals=[str(p["id"]),p["name_ar"],p["name_en"],money(p["price_cents"])]
+            vals=[str(p["id"]),p["name_ar"],money(p["price_cents"])]
             for j,v in enumerate(vals):self.product_table.setItem(i,j,QTableWidgetItem(v))
     def add_product(self):
         d=ProductDialog(self.db)
         if d.exec()==QDialog.Accepted and d.ar.text().strip() and d.cat.currentData() is not None:
-            self.db.save_product(None,d.cat.currentData(),d.ar.text().strip(),d.en.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+            self.db.save_product(None,d.cat.currentData(),d.ar.text().strip(),d.ar.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
     def edit_product(self):
         r=self.product_table.currentRow()
         if r<0:return
         pid=int(self.product_table.item(r,0).text());p=next((x for x in self.db.products() if x["id"]==pid),None)
         if p:
             d=ProductDialog(self.db,p)
-            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),d.en.text().strip(),d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
+            if d.exec()==QDialog.Accepted:self.db.save_product(pid,d.cat.currentData(),d.ar.text().strip(),p["name_en"],d.price.value()*100,d.image);self.refresh_product_table();self.refresh_products()
     def disable_product(self):
         r=self.product_table.currentRow()
         if r>=0:
@@ -496,6 +497,8 @@ class MainWindow(QMainWindow):
             action=menu.addAction(self.tr("إغلاق الصندوق","Close cash session"));action.triggered.connect(self.close_cash_session)
             menu.exec(event.globalPos())
     def closeEvent(self,event):
+        if getattr(self,"_switching",False):
+            event.accept();return
         if self.db.current_session():
             answer=QMessageBox.question(self,"POS",self.tr("الصندوق مازال مفتوحاً. هل تريد الخروج؟","Cash session is still open. Exit anyway?"),QMessageBox.Yes|QMessageBox.No)
             if answer!=QMessageBox.Yes:event.ignore();return
