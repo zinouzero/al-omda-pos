@@ -513,7 +513,13 @@ class MainWindow(QMainWindow):
         t=self.db.session_totals(s["id"])
         d=AmountDialog("Close cash session",self.tr(f"المبلغ الفعلي (المتوقع {money(t['expected'])})",f"Counted cash (expected {money(t['expected'])})"))
         if d.exec()==QDialog.Accepted:
-            result=self.db.close_session(s["id"],d.amount.value()*100)
+            counted=d.amount.value()*100
+            variance=counted-t["expected"]
+            if QMessageBox.question(self,"Confirm closing",self.tr(
+                f"المتوقع: {money(t['expected'])}\\nالمعدود: {money(counted)}\\nالفارق: {money(variance)}\\nتأكيد إغلاق الصندوق؟",
+                f"Expected: {money(t['expected'])}\\nCounted: {money(counted)}\\nVariance: {money(variance)}\\nConfirm closing?"
+            ))!=QMessageBox.Yes:return
+            result=self.db.close_session(s["id"],counted)
             QMessageBox.information(self,"Closing",f"Expected: {money(result['expected'])}\nCounted: {money(result['counted'])}\nDifference: {money(result['variance'])}")
             self.refresh_session();self.update_report();self.refresh_daily_stats()
     def contextMenuEvent(self,event):
