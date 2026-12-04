@@ -253,13 +253,13 @@ class MainWindow(QMainWindow):
             if item.widget():item.widget().deleteLater()
         allb=QPushButton(self.tr("الكل","All"));allb.clicked.connect(lambda:self.select_category(None));self.catrow.addWidget(allb)
         for c in self.db.categories():
-            b=QPushButton(c["name_ar"] if self.rtl else (c["name_en"] or c["name_ar"]));b.clicked.connect(lambda checked=False,cid=c["id"]:self.select_category(cid));self.catrow.addWidget(b)
+            b=QPushButton(c["name_ar"]);b.clicked.connect(lambda checked=False,cid=c["id"]:self.select_category(cid));self.catrow.addWidget(b)
         while self.products_grid.count():
             item=self.products_grid.takeAt(0)
             if item.widget():item.widget().deleteLater()
         products=self.db.products(self.category_id)
         for i,p in enumerate(products):
-            name=p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"])
+            name=p["name_ar"]
             b=QToolButton(); b.setText(f"{name}\n{money(p['price_cents'])}"); b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); b.setMinimumSize(190,180); b.setIconSize(QSize(150,112)); b.setObjectName("product")
             if p["image_path"] and Path(p["image_path"]).exists(): b.setIcon(QIcon(p["image_path"]))
             b.clicked.connect(lambda checked=False,x=p:self.add_to_cart(x));self.products_grid.addWidget(b,i//3,i%3)
@@ -269,7 +269,7 @@ class MainWindow(QMainWindow):
         if not self.db.current_session():self.opening_session_dialog()
         if not self.db.current_session():return
         if p["id"] in self.cart:self.cart[p["id"]]["quantity"]+=1
-        else:self.cart[p["id"]]={"id":p["id"],"name":p["name_ar"] if self.rtl else (p["name_en"] or p["name_ar"]),"price_cents":p["price_cents"],"quantity":1}
+        else:self.cart[p["id"]]={"id":p["id"],"name":p["name_ar"],"price_cents":p["price_cents"],"quantity":1}
         self.refresh_cart()
     def refresh_cart(self):
         self.cart_table.setRowCount(len(self.cart));total=0
@@ -489,8 +489,6 @@ class MainWindow(QMainWindow):
         current=next((x for x in self.db.categories() if x["id"]==cid),None)
         if not current:return
         ar,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالعربية","Arabic name"),text=current["name_ar"])
-        if not ok:return
-        en,ok=QInputDialog.getText(self,"Category",self.tr("الاسم بالإنجليزية","English name"),text=current["name_en"])
         if not ok:return
         try:
             self.db.update_category(cid,ar,ar);self.refresh_category_table();self.refresh_products()
