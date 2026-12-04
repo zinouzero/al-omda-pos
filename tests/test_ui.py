@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QTableWidget, QLabel
 
 from app.database import Database
-from app.main import (AmountDialog, CheckoutDialog, MainWindow, WindowsTitleBarFilter, install_windows_titlebar_filter, money)
+from app.main import (AmountDialog, CheckoutDialog, MainWindow, WindowsTitleBarFilter, install_windows_titlebar_filter, build_app_icon, money)
 
 
 class POSUserInterfaceSmokeTests(unittest.TestCase):
@@ -16,6 +16,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
         install_windows_titlebar_filter(cls.app)
+        cls.app.setWindowIcon(build_app_icon())
 
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -87,6 +88,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
 
     def test_windows_titlebar_filter_is_installed_for_all_top_level_dialogs(self):
         self.assertIsInstance(self.app._windows_titlebar_filter, WindowsTitleBarFilter)
+        self.assertFalse(self.app.windowIcon().isNull())
 
     def test_da_formatting_uses_integer_cents(self):
         self.assertEqual(money(150_000), "1,500.00 DA")
