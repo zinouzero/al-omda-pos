@@ -50,8 +50,8 @@ class PinDialog(QDialog):
 class AmountDialog(QDialog):
     def __init__(self,title,label,default=0):
         super().__init__(); self.setWindowTitle(title)
-        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default); self.amount.setSuffix(" DA")
-        form.addRow(label,self.amount)
+        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default)
+        amount_row=QHBoxLayout(); amount_row.addWidget(self.amount); amount_row.addWidget(QLabel("DA")); form.addRow(label,amount_row)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
 
 class ProductDialog(QDialog):
@@ -83,12 +83,12 @@ class CheckoutDialog(QDialog):
         layout=QFormLayout(self)
         self.discount=QSpinBox()
         self.discount.setRange(0,subtotal_cents//100)
-        self.discount.setSuffix(" DA")
+        discount_row=QHBoxLayout(); discount_row.addWidget(self.discount); discount_row.addWidget(QLabel("DA"))
         self.subtotal=QLabel(money(subtotal_cents))
         self.total=QLabel(money(subtotal_cents))
         self.expected=QLabel(money(expected_cash_cents))
         layout.addRow("Subtotal / المجموع",self.subtotal)
-        layout.addRow("Fixed discount / تخفيض ثابت",self.discount)
+        layout.addRow("تخفيض ثابت",discount_row)
         layout.addRow("Final total / المبلغ النهائي",self.total)
         layout.addRow("Safe before sale / الصندوق قبل البيع",self.expected)
         self.discount.valueChanged.connect(self.refresh_total)
@@ -157,9 +157,9 @@ class MainWindow(QMainWindow):
         form=self.card(); fl=QFormLayout(form)
         self.exp_cat=QComboBox()
         for x in ["أجور العمال","مشتريات ولوازم","كهرباء وماء","تنظيف","صيانة","أخرى"]: self.exp_cat.addItem(x)
-        self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); self.exp_amount.setSuffix(" DA")
+        self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); expense_amount_row=QHBoxLayout(); expense_amount_row.addWidget(self.exp_amount); expense_amount_row.addWidget(QLabel("DA"))
         self.exp_note=QLineEdit()
-        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),self.exp_amount); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
+        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),expense_amount_row); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
         add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.clicked.connect(self.add_expense); fl.addRow(add)
         l.addWidget(form)
         l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
