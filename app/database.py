@@ -229,7 +229,7 @@ class Database:
                 raise ValueError("cash_session_not_open")
             cur=c.execute("INSERT INTO expenses(session_id,created_at,category,amount_cents,note) VALUES(?,?,?,?,?)",(sid,now_iso(),category,amount,str(note or "").strip()))
             totals=self.session_totals(sid)
-            previous=totals["expected"]+amount
+            previous=totals["expected"]
             self._record_cash_transaction(c,sid,"expense",-amount,previous,f"{category}: {str(note or '').strip()}","expense",cur.lastrowid)
             c.execute("INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",(now_iso(),"expense_recorded",f"expense_id={cur.lastrowid};session_id={sid};amount={amount};category={category}"))
     def session_totals(self,sid):
@@ -283,7 +283,7 @@ class Database:
                 raise ValueError("sale_not_active")
             c.execute("UPDATE sales SET status='voided' WHERE id=? AND status='completed'",(sale_id,))
             totals=self.session_totals(sale["session_id"])
-            previous=totals["expected"]+sale["total_cents"]
+            previous=totals["expected"]
             self._record_cash_transaction(c,sale["session_id"],"sale_void",-sale["total_cents"],previous,f"Void sale #{sale_id}","sale",sale_id)
             c.execute(
                 "INSERT INTO audit_log(created_at,action,details) VALUES(?,?,?)",
