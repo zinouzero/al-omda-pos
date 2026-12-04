@@ -177,6 +177,7 @@ class CheckoutDialog(QDialog):
         self.rtl=rtl
         self.subtotal_cents=subtotal_cents
         self.expected_cash_cents=expected_cash_cents
+        self.print_requested=False
         self.tr=lambda ar,en: ar if self.rtl else en
         self.setWindowTitle(self.tr("تأكيد البيع","Confirm sale"))
         self.setMinimumWidth(660); self.resize(720,520)
@@ -205,10 +206,21 @@ class CheckoutDialog(QDialog):
         form.addRow(self.tr("الرصيد المتوقع بعد البيع","Expected cash after sale"),self.cash_after)
         root.addLayout(form)
         self.discount.valueChanged.connect(self.refresh_total)
-        buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
-        buttons.button(QDialogButtonBox.Ok).setText(self.tr("تأكيد البيع","Confirm sale"))
-        buttons.button(QDialogButtonBox.Cancel).setText(self.tr("إلغاء","Cancel"))
-        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); root.addWidget(buttons)
+        actions=QHBoxLayout()
+        self.print_and_confirm_button=QPushButton(self.tr("طباعة ثم تأكيد البيع","Print & confirm sale"))
+        self.print_and_confirm_button.setObjectName("primary")
+        self.confirm_button=QPushButton(self.tr("تأكيد بدون طباعة","Confirm without printing"))
+        self.cancel_button=QPushButton(self.tr("إلغاء","Cancel"))
+        self.print_and_confirm_button.clicked.connect(self.accept_with_print)
+        self.confirm_button.clicked.connect(self.accept)
+        self.cancel_button.clicked.connect(self.reject)
+        actions.addWidget(self.print_and_confirm_button)
+        actions.addWidget(self.confirm_button)
+        actions.addWidget(self.cancel_button)
+        root.addLayout(actions)
+    def accept_with_print(self):
+        self.print_requested=True
+        self.accept()
     def refresh_total(self):
         final=self.subtotal_cents-self.discount.value()*100
         self.total.setText(money(final))
@@ -317,7 +329,11 @@ class MainWindow(QMainWindow):
         self.pages={}
         for key,builder in [("pos",self.build_pos),("expenses",self.build_expenses),("reports",self.build_reports),("settings",self.build_settings)]:
             page=builder(); self.pages[key]=page; self.stack.addWidget(page)
+        latest=self.db.recent_sales(1)
+        if latest and latest[0]["status"]=="completed":
+            self.last_sale_id=int(latest[0]["id"])
         self.apply_language_direction(); self.refresh_session(); self.refresh_products(); self.show_page("pos")
+        self.print_receipt_btn.setEnabled(self.last_sale_id is not None)
 
     def card(self):
         f=QFrame(); f.setObjectName("panel"); return f
@@ -660,6 +676,8 @@ class MainWindow(QMainWindow):
             self.last_sale_id=sale_id; self.print_receipt_btn.setEnabled(True); self.clear_cart()
             self.refresh_daily_stats(); self.refresh_session(); self.update_report()
             self.notify(self.tr("تم تسجيل البيع بنجاح","Sale recorded successfully"))
+            if dialog.print_requested:
+                self.print_sale_receipt(sale_id)
         except Exception as exc:
             QMessageBox.critical(self,self.tr("تعذر تسجيل البيع","Could not record sale"),str(exc))
 
@@ -721,13 +739,21 @@ small{{font-size:7pt;color:#555;}}
 </body></html>"""
 
     def print_last_receipt(self):
-        if not self.last_sale_id:return
+        if not self.last_sale_id:
+            latest=self.db.recent_sales(1)
+            if latest and latest[0]["status"]=="completed":
+                self.last_sale_id=int(latest[0]["id"])
+        if not self.last_sale_id:
+            QMessageBox.information(self,self.tr("طباعة الوصل","Print receipt"),self.tr("لا توجد عملية بيع مكتملة لطباعة وصلها بعد.","There is no completed sale to print yet."))
+            return
         self.print_sale_receipt(self.last_sale_id)
 
     def print_selected_sale_receipt(self):
-        row=self.sales_table.currentRow()
-        if row<0:
-            QMessageBox.information(self,self.tr("أرشيف المبيعات","Sales archive"),self.tr("اختر عملية بيع أولاً","Select a sale first"));return
+        selected=self.sales_table.selectionModel().selectedRows()
+        row=selected[0].row() if selected else self.sales_table.currentRow()
+        if row<0 or not self.sales_table.item(row,0):
+            QMessageBox.information(self,self.tr("أرشيف المبيعات","Sales archive"),self.tr("حدد سطراً من عملية البيع أولاً، ثم اضغط طباعة الوصل المحدد.","Select a sale row first, then choose Print selected receipt."))
+            return
         sale_id=int(self.sales_table.item(row,0).text())
         self.print_sale_receipt(sale_id)
 
