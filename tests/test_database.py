@@ -113,6 +113,7 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertEqual(len(ledger), 3)
         self.assertEqual(ledger[-1]["transaction_type"], "opening")
         self.assertEqual(ledger[0]["resulting_balance_cents"], 30000)
+        self.assertEqual(ledger[-1]["resulting_balance_cents"], 10000)
         self.assertEqual(self.db.integrity_check(), "ok")
 
     def test_discount_cannot_be_negative_or_exceed_subtotal(self):
