@@ -488,8 +488,12 @@ class MainWindow(QMainWindow):
         current=QColor(self.db.setting("accent_color",ORANGE))
         color=QColorDialog.getColor(current,self,self.tr("اللون الرئيسي","Accent color"))
         if color.isValid():
-            self.db.set_setting("accent_color",color.name())
-            QMessageBox.information(self,"Settings",self.tr("سيظهر اللون الجديد بعد إعادة تشغيل البرنامج.","The new accent color will apply after restarting."))
+            global ORANGE
+            ORANGE=color.name()
+            self.db.set_setting("accent_color",ORANGE)
+            app=QApplication.instance()
+            if app:
+                app.setStyleSheet(app.styleSheet()+f"\\nQLabel#brand,QLabel#total{{color:{ORANGE};}} QPushButton#primary{{background:{ORANGE};}} QPushButton:hover{{border-color:{ORANGE};}}")
 
     def change_pin(self):
         old,ok=QInputDialog.getText(self,"PIN",self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
