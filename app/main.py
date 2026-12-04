@@ -355,7 +355,7 @@ class MainWindow(QMainWindow):
         cl.addLayout(controls)
         self.total_label=QLabel("0.00 DA"); self.total_label.setObjectName("total"); cl.addWidget(self.total_label)
         self.checkout=QPushButton(self.tr("تأكيد البيع","Confirm sale")); self.checkout.setObjectName("primary"); self.checkout.clicked.connect(self.confirm_sale); cl.addWidget(self.checkout)
-        self.print_receipt_btn=QPushButton(self.tr("طباعة آخر وصل","Print last receipt")); self.print_receipt_btn.setEnabled(False); self.print_receipt_btn.clicked.connect(self.print_last_receipt); cl.addWidget(self.print_receipt_btn)
+        self.print_receipt_btn=QPushButton(self.tr("معاينة وطباعة آخر وصل","Preview / print last receipt")); self.print_receipt_btn.setEnabled(False); self.print_receipt_btn.clicked.connect(self.print_last_receipt); cl.addWidget(self.print_receipt_btn)
         clear=QPushButton(self.tr("إفراغ الطلب","Clear order")); clear.clicked.connect(self.clear_cart); cl.addWidget(clear)
         row.addWidget(cartpanel,2); return page
 
