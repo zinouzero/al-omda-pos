@@ -196,9 +196,8 @@ class CheckoutDialog(QDialog):
         return self.discount.value()*100
 class MainWindow(QMainWindow):
     def __init__(self,db):
-        super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
+        super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.rtl=self.lang=="ar"; self.cart={}; self.category_id=None; self.last_sale_id=None
         self.setWindowTitle(self.tr("Al Omda POS — نظام نقاط البيع","Al Omda POS — Point of Sale")); self.resize(1360,820); self.setMinimumSize(1050,650)
-        self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
         self.brand_label=QLabel("Al Omda POS"); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
@@ -220,6 +219,9 @@ class MainWindow(QMainWindow):
     def title(self,text):
         l=QLabel(text); l.setObjectName("pageTitle"); return l
     def tr(self,ar,en): return ar if self.rtl else en
+
+    def notify(self,message,timeout=4500):
+        self.statusBar().showMessage(str(message),timeout)
 
     def build_pos(self):
         page=QWidget(); row=QHBoxLayout(page); row.setSpacing(12)
@@ -393,7 +395,7 @@ class MainWindow(QMainWindow):
 
     def opening_session_dialog(self):
         if self.db.current_session():return
-        dialog=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("مبلغ بداية الصندوق","Opening cash"),rtl=self.rtl)
+        dialog=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("أدخل المبلغ الموجود فعلياً في الصندوق قبل بدء البيع.","Enter the cash physically present before starting sales."),rtl=self.rtl,hint=self.tr("هذا هو رصيد البداية الذي ستُحسب عليه مبيعات ومصاريف هذه الجلسة فقط.","This is the starting balance for this session's sales and expenses."))
         if dialog.exec()!=QDialog.Accepted:return
         opening=dialog.amount.value()*100
         confirm=self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?")
@@ -471,7 +473,7 @@ class MainWindow(QMainWindow):
             sale_id=self.db.add_sale(session["id"],items,discount_cents=dialog.discount_cents)
             self.last_sale_id=sale_id; self.print_receipt_btn.setEnabled(True); self.clear_cart()
             self.refresh_daily_stats(); self.refresh_session(); self.update_report()
-            QMessageBox.information(self,self.tr("نقطة البيع","Point of Sale"),self.tr("تم تسجيل البيع بنجاح","Sale recorded successfully"))
+            self.notify(self.tr("تم تسجيل البيع بنجاح","Sale recorded successfully"))
         except Exception as exc:
             QMessageBox.critical(self,self.tr("تعذر تسجيل البيع","Could not record sale"),str(exc))
 
@@ -532,7 +534,7 @@ class MainWindow(QMainWindow):
             self.db.add_expense(session["id"],category,amount,note)
             self.refresh_daily_stats(); self.refresh_expenses(); self.update_report()
             self.exp_amount.setValue(1); self.exp_note.clear()
-            QMessageBox.information(self,self.tr("المصاريف","Expenses"),self.tr("تم تسجيل المصروف بنجاح","Expense recorded successfully"))
+            self.notify(self.tr("تم تسجيل المصروف بنجاح","Expense recorded successfully"))
         except Exception as exc:
             QMessageBox.critical(self,self.tr("خطأ في تسجيل المصروف","Expense error"),str(exc))
 
@@ -636,7 +638,7 @@ class MainWindow(QMainWindow):
         if QMessageBox.question(self,self.tr("تأكيد إلغاء البيع","Confirm sale void"),self.tr("هل تؤكد إلغاء عملية البيع؟ سيتم تسجيل عكس الحركة في الصندوق.","Confirm voiding this sale? The reversal will be recorded in the cash ledger."))!=QMessageBox.Yes:return
         try:
             amount=self.db.void_sale(sale_id,reason)
-            QMessageBox.information(self,self.tr("إلغاء البيع","Void sale"),self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
+            self.notify(self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
             self.update_report();self.refresh_session();self.refresh_daily_stats()
         except ValueError as exc:
             messages={
@@ -793,7 +795,7 @@ class MainWindow(QMainWindow):
         session=self.db.current_session()
         if not session:return
         totals=self.db.session_totals(session["id"])
-        dialog=AmountDialog(self.tr("إغلاق الصندوق","Close cash session"),self.tr(f"المبلغ الفعلي (المتوقع {money(totals['expected'])})",f"Counted cash (expected {money(totals['expected'])})"),rtl=self.rtl)
+        dialog=AmountDialog(self.tr("إغلاق الصندوق","Close cash session"),self.tr("عدّ النقود الموجودة فعلياً في درج الصندوق وأدخل المبلغ أدناه.","Count the cash physically in the drawer and enter the amount below."),rtl=self.rtl,hint=self.tr(f"الرصيد المتوقع: {money(totals['expected'])}",f"Expected balance: {money(totals['expected'])}"))
         if dialog.exec()!=QDialog.Accepted:return
         counted=dialog.amount.value()*100
         variance=counted-totals["expected"]
@@ -807,7 +809,7 @@ class MainWindow(QMainWindow):
             f"المبلغ المتوقع: {money(result['expected'])}"+chr(10)+f"المبلغ المعدود: {money(result['counted'])}"+chr(10)+f"الفارق: {money(result['variance'])}",
             f"Expected: {money(result['expected'])}"+chr(10)+f"Counted: {money(result['counted'])}"+chr(10)+f"Variance: {money(result['variance'])}"
         )
-        QMessageBox.information(self,self.tr("تم إغلاق الصندوق","Cash session closed"),receipt)
+        self.notify(receipt.replace(chr(10),"  •  "),6500)
         self.refresh_session(); self.update_report(); self.refresh_daily_stats()
 
     def closeEvent(self,event):
@@ -872,6 +874,7 @@ def main():
     QToolButton#product{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:10px;font-size:15px;font-weight:700;}}
     QToolButton#product:hover{{border:2px solid {ORANGE};background:#34363D;}}
     """)
+    install_windows_titlebar_filter(app)
     pin=PinDialog(db)
     if pin.exec()!=QDialog.Accepted:return 0
     w=MainWindow(db);w.show()
