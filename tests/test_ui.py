@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QTableWidget, QLabel
 
 from app.database import Database
+from app.branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image
 from app.main import (AmountDialog, CheckoutDialog, MainWindow, WindowsTitleBarFilter, install_windows_titlebar_filter, build_app_icon, money)
 
 
@@ -31,6 +32,37 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.window._switching = True
         self.window.close()
         self.temp.cleanup()
+
+    def test_fixed_restaurant_identity_and_uploaded_logo_are_loaded(self):
+        self.assertEqual(self.window.brand_label.text(), BRAND_NAME_AR)
+        self.assertEqual(self.window.windowTitle(), f"{BRAND_NAME_AR} — نظام نقاط البيع")
+        self.assertFalse(self.window.brand_logo_label.pixmap().isNull())
+        self.assertFalse(brand_logo_image().isNull())
+
+    def test_pos_has_only_real_categories_and_starts_with_first_category(self):
+        categories = self.db.categories()
+        self.assertEqual(len(self.window.category_buttons), len(categories))
+        self.assertTrue(all(button.text() != "الكل" for button in self.window.category_buttons))
+        self.assertEqual(self.window.category_id, categories[0]["id"])
+        self.assertEqual(
+            [button.text() for button in self.window.category_buttons],
+            [category["name_ar"] for category in categories],
+        )
+        self.assertTrue(self.window.category_buttons[0].isChecked())
+
+    def test_product_cards_expand_and_reflow_for_available_width(self):
+        category_id = self.db.categories()[0]["id"]
+        self.db.save_product(None, category_id, "شاورما دجاج", "Chicken shawarma", 45000)
+        self.db.save_product(None, category_id, "شاورما لحم", "Meat shawarma", 55000)
+        self.db.save_product(None, category_id, "بطاطا", "Fries", 20000)
+        self.window.refresh_products()
+        self.assertEqual(len(self.window.product_cards), 3)
+        for card in self.window.product_cards:
+            self.assertGreaterEqual(card.minimumWidth(), 245)
+            self.assertGreaterEqual(card.minimumHeight(), 228)
+        self.window.products_scroll.resize(900, 600)
+        self.window.relayout_product_cards()
+        self.assertEqual(self.window.products_grid.count(), 3)
 
     def test_reports_have_named_separate_tabs_and_readonly_tables(self):
         self.assertEqual(self.window.report_tabs.count(), 4)
