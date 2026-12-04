@@ -21,7 +21,10 @@ PANEL = "#292A2F"
 TEXT = "#F3F3F3"
 
 def money(cents: int) -> str:
-    return f"{cents / 100:,.2f} DA"
+    value=int(cents)
+    sign="-" if value<0 else ""
+    whole,fraction=divmod(abs(value),100)
+    return f"{sign}{whole:,}.{fraction:02d} DA"
 
 def display_timestamp(value: str) -> str:
     try:
@@ -300,13 +303,16 @@ class MainWindow(QMainWindow):
 
     def opening_session_dialog(self):
         if self.db.current_session():return
-        d=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("مبلغ بداية الصندوق","Opening cash"),rtl=self.rtl)
-        if d.exec()==QDialog.Accepted:
-            opening=d.amount.value()*100
-            if QMessageBox.question(self,self.tr("تأكيد فتح الصندوق","Confirm cash opening"),self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?"))!=QMessageBox.Yes:return
-            self.db.open_session(opening);self.refresh_session()
-        else:
-            QMessageBox.information(self,"POS",self.tr("يجب فتح الصندوق قبل تسجيل المبيعات.","Open a cash session before recording sales."))
+        dialog=AmountDialog(self.tr("فتح الصندوق","Open cash session"),self.tr("مبلغ بداية الصندوق","Opening cash"),rtl=self.rtl)
+        if dialog.exec()!=QDialog.Accepted:return
+        opening=dialog.amount.value()*100
+        confirm=self.tr(f"تأكيد فتح الصندوق بمبلغ {money(opening)}؟",f"Confirm opening the safe with {money(opening)}?")
+        if QMessageBox.question(self,self.tr("تأكيد فتح الصندوق","Confirm cash opening"),confirm)!=QMessageBox.Yes:return
+        try:
+            self.db.open_session(opening)
+            self.refresh_session(); self.refresh_daily_stats(); self.update_report()
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر فتح الصندوق","Could not open cash session"),str(exc))
 
     def refresh_products(self):
         while self.catrow.count():
@@ -362,19 +368,23 @@ class MainWindow(QMainWindow):
         if k:del self.cart[k];self.refresh_cart()
     def clear_cart(self):self.cart.clear();self.refresh_cart()
     def confirm_sale(self):
-        s=self.db.current_session()
-        if not s:QMessageBox.warning(self,"POS",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
+        session=self.db.current_session()
+        if not session:
+            QMessageBox.warning(self,self.tr("نقطة البيع","Point of Sale"),self.tr("افتح الصندوق أولاً","Open the cash session first")); return
         if not self.cart:return
-        subtotal=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
-        current=self.db.session_totals(s["id"])["expected"]
-        dialog=CheckoutDialog(list(self.cart.values()),subtotal,current,self.rtl,self)
-        if dialog.exec()==QDialog.Accepted:
-            try:
-                sale_id=self.db.add_sale(s["id"],list(self.cart.values()),discount_cents=dialog.discount_cents)
-                self.last_sale_id=sale_id;self.print_receipt_btn.setEnabled(True);self.clear_cart();self.refresh_daily_stats()
-                QMessageBox.information(self,"POS",self.tr("تم تسجيل البيع بنجاح","Sale recorded"));self.refresh_session()
-            except Exception as exc:
-                QMessageBox.critical(self,"POS",str(exc))
+        items=list(self.cart.values())
+        subtotal=sum(item["price_cents"]*item["quantity"] for item in items)
+        current=self.db.session_totals(session["id"])["expected"]
+        dialog=CheckoutDialog(items,subtotal,current,self.rtl,self)
+        if dialog.exec()!=QDialog.Accepted:return
+        try:
+            sale_id=self.db.add_sale(session["id"],items,discount_cents=dialog.discount_cents)
+            self.last_sale_id=sale_id; self.print_receipt_btn.setEnabled(True); self.clear_cart()
+            self.refresh_daily_stats(); self.refresh_session(); self.update_report()
+            QMessageBox.information(self,self.tr("نقطة البيع","Point of Sale"),self.tr("تم تسجيل البيع بنجاح","Sale recorded successfully"))
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر تسجيل البيع","Could not record sale"),str(exc))
+
     def print_last_receipt(self):
         if not self.last_sale_id:
             return
