@@ -177,7 +177,8 @@ class MainWindow(QMainWindow):
         page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("المصاريف","Expenses")))
         form=self.card(); fl=QFormLayout(form)
         self.exp_cat=QComboBox()
-        for x in ["أجور العمال","مشتريات ولوازم","كهرباء وماء","تنظيف","صيانة","أخرى"]: self.exp_cat.addItem(x)
+        expense_categories=[("أجور العمال","Staff wages"),("مشتريات ولوازم","Purchases and supplies"),("كهرباء وماء","Utilities"),("تنظيف","Cleaning"),("صيانة","Maintenance"),("أخرى","Other")]
+        for ar,en in expense_categories: self.exp_cat.addItem(self.tr(ar,en),ar)
         self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); self.exp_amount.setSuffix(" DA")
         self.exp_note=QLineEdit()
         fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),self.exp_amount); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
@@ -391,7 +392,7 @@ class MainWindow(QMainWindow):
             "<html><body style='font-family:Arial;text-align:center'>"
             f"<h2>{html.escape(details['restaurant_name'])}</h2>"
             f"<p>{html.escape(sale['created_at'])} · #{sale['id']}</p>"
-            "<table width='100%' cellspacing='5'><tr><th>Product</th><th>Qty</th><th>Total</th></tr>"
+            f"<table width='100%' cellspacing='5'><tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
             f"{rows}</table><hr>"
             f"<p>{self.tr('المجموع الفرعي','Subtotal')}: {money(sale['total_cents']+sale['discount_cents'])}</p>"
             f"<p>{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}</p>"
@@ -409,19 +410,22 @@ class MainWindow(QMainWindow):
         rows=self.db.recent_expenses(200)
         self.expenses_table.setRowCount(len(rows))
         for i,x in enumerate(rows):
-            vals=[str(x["id"]),display_timestamp(x["created_at"]),x["category"],money(x["amount_cents"]),x["note"]]
+            category_names={"أجور العمال":"Staff wages","مشتريات ولوازم":"Purchases and supplies","كهرباء وماء":"Utilities","تنظيف":"Cleaning","صيانة":"Maintenance","أخرى":"Other"}
+            shown_category=x["category"] if self.rtl else category_names.get(x["category"],x["category"])
+            vals=[str(x["id"]),display_timestamp(x["created_at"]),shown_category,money(x["amount_cents"]),x["note"]]
             for j,value in enumerate(vals):self.expenses_table.setItem(i,j,QTableWidgetItem(value))
 
     def add_expense(self):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
         amount=self.exp_amount.value()*100
-        category=self.exp_cat.currentText()
+        category=self.exp_cat.currentData() or self.exp_cat.currentText()
+        category_label=self.exp_cat.currentText()
         note=self.exp_note.text().strip()
         expected=self.db.session_totals(s["id"])["expected"]
         if QMessageBox.question(self,self.tr("تأكيد المصروف","Confirm expense"),self.tr(
-            f"تأكيد إخراج {money(amount)} للصنف: {category}؟\\nالرصيد بعد العملية: {money(expected-amount)}",
-            f"Confirm expense of {money(amount)} for {category}?\\nBalance after transaction: {money(expected-amount)}"
+            f"تأكيد إخراج {money(amount)} للصنف: {category_label}؟\\nالرصيد بعد العملية: {money(expected-amount)}",
+            f"Confirm expense of {money(amount)} for {category_label}?\\nBalance after transaction: {money(expected-amount)}"
         ))!=QMessageBox.Yes:return
         try:
             self.db.add_expense(s["id"],category,amount,note)
