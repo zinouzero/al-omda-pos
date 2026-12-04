@@ -48,7 +48,7 @@ class PinDialog(QDialog):
         buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); layout.addWidget(buttons)
     def accept(self):
         if self.db.verify_pin(self.pin.text()): super().accept()
-        else: QMessageBox.warning(self,"PIN","Incorrect PIN / الرمز غير صحيح"); self.pin.clear()
+        else: QMessageBox.warning(self,self.tr("الرقم السري","PIN"),self.tr("الرمز غير صحيح","Incorrect PIN")); self.pin.clear()
 class AmountDialog(QDialog):
     def __init__(self,title,label,default=0,rtl=True):
         super().__init__(); self.setWindowTitle(title); self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
@@ -201,7 +201,7 @@ class MainWindow(QMainWindow):
         root.addWidget(self.title(self.tr("التقارير والأرشيف","Reports & archive")))
         bar=QHBoxLayout(); self.period=QComboBox()
         for ar,en in [("اليوم","Today"),("هذا الأسبوع","This week"),("هذا الشهر","This month"),("هذه السنة","This year")]: self.period.addItem(self.tr(ar,en))
-        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(self.update_report); self.period.currentIndexChanged.connect(self.update_report)
+        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(lambda *_: self.update_report()); self.period.currentIndexChanged.connect(lambda *_: self.update_report())
         bar.addWidget(QLabel(self.tr("الفترة","Period"))); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); root.addLayout(bar)
         self.report_tabs=QTabWidget(); self.report_tabs.setDocumentMode(True); root.addWidget(self.report_tabs,1)
 
@@ -256,7 +256,7 @@ class MainWindow(QMainWindow):
         else: table.setSelectionMode(QTableWidget.NoSelection)
     def build_settings(self):
         page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("الإعدادات","Settings")))
-        tabs=QTabWidget(); tabs.setDocumentMode(True); tabs.setTabPosition(QTabWidget.North); l.addWidget(tabs)
+        tabs=QTabWidget(); tabs.setDocumentMode(True); tabs.setTabPosition(QTabWidget.North); tabs.setMovable(False); l.addWidget(tabs)
         products=QWidget(); pl=QVBoxLayout(products)
         actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
         for b in (add,edit,disable):actions.addWidget(b)
@@ -614,14 +614,15 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self,"Category",message)
     def choose_accent_color(self):
         global ORANGE
-        current=QColor(self.db.setting("accent_color",ORANGE))
+        previous=self.db.setting("accent_color",ORANGE)
+        current=QColor(previous)
         color=QColorDialog.getColor(current,self,self.tr("اللون الرئيسي","Accent color"))
-        if color.isValid():
-            ORANGE=color.name()
-            self.db.set_setting("accent_color",ORANGE)
-            app=QApplication.instance()
-            if app:
-                app.setStyleSheet(app.styleSheet()+f"\\nQLabel#brand,QLabel#total{{color:{ORANGE};}} QPushButton#primary{{background:{ORANGE};}} QPushButton:hover{{border-color:{ORANGE};}}")
+        if not color.isValid():return
+        ORANGE=color.name()
+        self.db.set_setting("accent_color",ORANGE)
+        app=QApplication.instance()
+        if app:
+            app.setStyleSheet(app.styleSheet().replace(previous,ORANGE))
 
     def change_pin(self):
         old,ok=QInputDialog.getText(self,self.tr("تغيير الرقم السري","Change PIN"),self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
