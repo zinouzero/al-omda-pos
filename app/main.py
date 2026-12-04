@@ -26,6 +26,12 @@ RED = "#E45B61"
 def money(cents: int) -> str:
     return f"{cents / 100:,.2f} DA"
 
+def display_timestamp(value: str) -> str:
+    try:
+        return __import__("datetime").datetime.fromisoformat(value).strftime("%d/%m/%Y — %H:%M:%S")
+    except (TypeError, ValueError):
+        return str(value or "")
+
 class PinDialog(QDialog):
     def __init__(self, db: Database):
         super().__init__(); self.db=db
@@ -165,9 +171,9 @@ class MainWindow(QMainWindow):
         self.report_cards=QHBoxLayout(); l.addLayout(self.report_cards)
         self.report_text=QLabel(); self.report_text.setObjectName("report"); l.addWidget(self.report_text)
         l.addWidget(QLabel(self.tr("آخر الأيام","Recent sessions")))
-        self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels(["Date","Status","Sales","Expenses","Variance"]); self.sessions_table.horizontalHeader().setStretchLastSection(True); l.addWidget(self.sessions_table,1)
+        self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels([self.tr("التاريخ","Date"),self.tr("الحالة","Status"),self.tr("المبيعات","Sales"),self.tr("المصاريف","Expenses"),self.tr("الفارق","Variance")]); self.sessions_table.horizontalHeader().setStretchLastSection(True); self.sessions_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.sessions_table,1)
         l.addWidget(QLabel(self.tr("آخر المبيعات","Recent sales")))
-        self.sales_table=QTableWidget(0,4); self.sales_table.setHorizontalHeaderLabels(["ID","Date","Total","Status"]); self.sales_table.horizontalHeader().setStretchLastSection(True); self.sales_table.setSelectionBehavior(QTableWidget.SelectRows); l.addWidget(self.sales_table,1)
+        self.sales_table=QTableWidget(0,4); self.sales_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("المبلغ","Total"),self.tr("الحالة","Status")]); self.sales_table.horizontalHeader().setStretchLastSection(True); self.sales_table.setSelectionBehavior(QTableWidget.SelectRows); self.sales_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.sales_table,1)
         void_btn=QPushButton(self.tr("إلغاء البيع المحدد","Void selected sale")); void_btn.clicked.connect(self.void_selected_sale); l.addWidget(void_btn)
         self.update_report(); return page
 
@@ -351,11 +357,11 @@ class MainWindow(QMainWindow):
         self.report_text.setText(f"{self.tr('المبيعات','Sales')}: {money(r['sales'])}     {self.tr('المصاريف','Expenses')}: {money(r['expenses'])}     {self.tr('الطلبات','Orders')}: {r['orders']}     {self.tr('صافي الحركة','Net cash flow')}: {money(r['net_cash_flow'])}")
         rows=self.db.recent_sessions();self.sessions_table.setRowCount(len(rows))
         for i,x in enumerate(rows):
-            vals=[x["business_date"],x["status"],money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
+            vals=[display_timestamp(x["opened_at"]),self.tr("مفتوح" if x["status"]=="open" else "مغلق","Open" if x["status"]=="open" else "Closed"),money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
             for j,v in enumerate(vals):self.sessions_table.setItem(i,j,QTableWidgetItem(v))
         sales=self.db.recent_sales(100);self.sales_table.setRowCount(len(sales))
         for i,sale in enumerate(sales):
-            vals=[str(sale["id"]),sale["created_at"],money(sale["total_cents"]),sale["status"]]
+            vals=[str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),sale["status"]]
             for j,v in enumerate(vals):self.sales_table.setItem(i,j,QTableWidgetItem(v))
 
     def void_selected_sale(self):
