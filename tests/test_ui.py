@@ -98,11 +98,11 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         html_58 = self.window.build_receipt_html(sale, items, 58)
         self.assertIn("brand-logo", html_80)
         self.assertIn(BRAND_NAME_AR, html_80)
-        self.assertIn("Receipt #: ", html_80)
-        self.assertIn("27,000.00 DA", html_80)
-        self.assertIn("24,000.00 DA", html_80)
+        self.assertIn("رقم الوصل: ", html_80)
+        self.assertIn("270.00 DA", html_80)
+        self.assertIn("240.00 DA", html_80)
         self.assertIn("شاورما دجاج", html_58)
-        self.assertIn("Unit: ", html_58)
+        self.assertIn("سعر الوحدة: ", html_58)
 
     def test_reports_have_named_separate_tabs_and_readonly_tables(self):
         self.assertEqual(self.window.report_tabs.count(), 4)
