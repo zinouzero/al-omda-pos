@@ -12,9 +12,10 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy
 )
 from .database import Database
+from .branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_pixmap
 
 ORANGE = "#F28C28"
 BG = "#191A1E"
@@ -218,10 +219,18 @@ class CheckoutDialog(QDialog):
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.rtl=self.lang=="ar"; self.cart={}; self.category_id=None; self.last_sale_id=None
-        self.setWindowTitle(self.tr("Al Omda POS — نظام نقاط البيع","Al Omda POS — Point of Sale")); self.resize(1360,820); self.setMinimumSize(1050,650)
+        self.setWindowTitle(self.tr(f"{BRAND_NAME_AR} — نظام نقاط البيع",f"{BRAND_NAME_EN} — Point of Sale")); self.resize(1360,820); self.setMinimumSize(1050,650)
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
-        self.brand_label=QLabel("Al Omda POS"); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
+        self.brand_logo_label=QLabel()
+        self.brand_logo_label.setObjectName("brandLogo")
+        self.brand_logo_label.setAlignment(Qt.AlignCenter)
+        self.brand_logo_label.setPixmap(brand_logo_pixmap(172,62))
+        self.brand_logo_label.setMinimumHeight(68)
+        navl.addWidget(self.brand_logo_label)
+        self.brand_label=QLabel(self.tr(BRAND_NAME_AR,BRAND_NAME_EN))
+        self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); self.brand_label.setAlignment(Qt.AlignCenter)
+        navl.addWidget(self.brand_label)
         self.nav_buttons=[]
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
             b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
@@ -248,8 +257,19 @@ class MainWindow(QMainWindow):
         page=QWidget(); row=QHBoxLayout(page); row.setSpacing(12)
         left=QWidget(); ll=QVBoxLayout(left); ll.addWidget(self.title(self.tr("نقطة البيع","Point of Sale")))
         self.daily_stats=QLabel(); self.daily_stats.setObjectName("report"); ll.addWidget(self.daily_stats)
-        self.catrow=QHBoxLayout(); ll.addLayout(self.catrow)
-        self.products_scroll=QScrollArea(); self.products_scroll.setWidgetResizable(True); self.products_host=QWidget(); self.products_grid=QGridLayout(self.products_host); self.products_grid.setAlignment(Qt.AlignTop); self.products_scroll.setWidget(self.products_host); ll.addWidget(self.products_scroll,1)
+        self.catrow=QHBoxLayout(); self.catrow.setSpacing(10); ll.addLayout(self.catrow)
+        self.category_buttons=[]
+        self.products_scroll=QScrollArea()
+        self.products_scroll.setWidgetResizable(True)
+        self.products_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.products_host=QWidget()
+        self.products_host.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Expanding)
+        self.products_grid=QGridLayout(self.products_host)
+        self.products_grid.setContentsMargins(12,12,12,12)
+        self.products_grid.setHorizontalSpacing(14); self.products_grid.setVerticalSpacing(14)
+        self.products_scroll.setWidget(self.products_host)
+        self.product_cards=[]
+        ll.addWidget(self.products_scroll,1)
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
         cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
@@ -438,21 +458,80 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self,self.tr("تعذر فتح الصندوق","Could not open cash session"),str(exc))
 
     def refresh_products(self):
+        categories=self.db.categories()
+        valid_ids={category["id"] for category in categories}
+        if self.category_id not in valid_ids:
+            self.category_id=categories[0]["id"] if categories else None
+
         while self.catrow.count():
             item=self.catrow.takeAt(0)
-            if item.widget():item.widget().deleteLater()
-        allb=QPushButton(self.tr("الكل","All"));allb.clicked.connect(lambda:self.select_category(None));self.catrow.addWidget(allb)
-        for c in self.db.categories():
-            b=QPushButton(c["name_ar"]);b.clicked.connect(lambda checked=False,cid=c["id"]:self.select_category(cid));self.catrow.addWidget(b)
+            if item.widget(): item.widget().deleteLater()
+        self.category_buttons=[]
+        for category in categories:
+            button=QPushButton(category["name_ar"])
+            button.setObjectName("categoryTab")
+            button.setCheckable(True)
+            button.setChecked(category["id"]==self.category_id)
+            button.setMinimumHeight(48)
+            button.clicked.connect(lambda checked=False,cid=category["id"]: self.select_category(cid))
+            self.catrow.addWidget(button,1)
+            self.category_buttons.append(button)
+
         while self.products_grid.count():
             item=self.products_grid.takeAt(0)
-            if item.widget():item.widget().deleteLater()
-        products=self.db.products(self.category_id)
-        for i,p in enumerate(products):
-            name=p["name_ar"]
-            b=QToolButton(); b.setText(f"{name}\n{money(p['price_cents'])}"); b.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); b.setMinimumSize(190,180); b.setIconSize(QSize(150,112)); b.setObjectName("product")
-            if p["image_path"] and Path(p["image_path"]).exists(): b.setIcon(QIcon(p["image_path"]))
-            b.clicked.connect(lambda checked=False,x=p:self.add_to_cart(x));self.products_grid.addWidget(b,i//3,i%3)
+            if item.widget(): item.widget().deleteLater()
+        self.product_cards=[]
+        products=self.db.products(self.category_id) if self.category_id is not None else []
+        for product in products:
+            name=product["name_ar"]
+            button=QToolButton()
+            button.setText(f"{name}\n{money(product['price_cents'])}")
+            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            button.setMinimumSize(245,228)
+            button.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
+            button.setIconSize(QSize(190,126))
+            button.setObjectName("product")
+            button.setToolTip(name)
+            if product["image_path"] and Path(product["image_path"]).exists():
+                button.setIcon(QIcon(product["image_path"]))
+            button.clicked.connect(lambda checked=False,item=product: self.add_to_cart(item))
+            self.product_cards.append(button)
+
+        self.empty_products_label=None
+        if not categories:
+            self.empty_products_label=QLabel(self.tr("أضف صنفاً من الإعدادات لبدء تنظيم المنتجات","Add a category in Settings to start organizing products"))
+        elif not products:
+            selected=next((x["name_ar"] for x in categories if x["id"]==self.category_id),"")
+            self.empty_products_label=QLabel(self.tr(f"لا توجد منتجات في صنف {selected}",f"No products in this category"))
+        if self.empty_products_label:
+            self.empty_products_label.setObjectName("emptyProducts")
+            self.empty_products_label.setAlignment(Qt.AlignCenter)
+            self.empty_products_label.setMinimumHeight(180)
+        self.relayout_product_cards()
+
+    def relayout_product_cards(self):
+        if not hasattr(self,"products_grid"): return
+        while self.products_grid.count():
+            self.products_grid.takeAt(0)
+        width=max(1,self.products_scroll.viewport().width())
+        available=max(1,width-48)
+        columns=max(1,min(4,(available+14)//(260+14)))
+        for col in range(4):
+            self.products_grid.setColumnStretch(col,1 if col<columns else 0)
+        if self.product_cards:
+            for index,button in enumerate(self.product_cards):
+                self.products_grid.addWidget(button,index//columns,index%columns)
+            rows=(len(self.product_cards)+columns-1)//columns
+            for row in range(rows):
+                self.products_grid.setRowStretch(row,0)
+        elif self.empty_products_label:
+            self.products_grid.addWidget(self.empty_products_label,0,0,1,columns)
+            self.products_grid.setRowStretch(0,1)
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if hasattr(self,"product_cards"):
+            QTimer.singleShot(0,self.relayout_product_cards)
 
     def select_category(self,cid):self.category_id=cid;self.refresh_products()
     def add_to_cart(self,p):
@@ -518,7 +597,7 @@ class MainWindow(QMainWindow):
             f"<tr><td>{html.escape(item['product_name'])}</td><td>{item['quantity']}</td><td>{money(item['unit_price_cents'])}</td><td>{money(item['line_total_cents'])}</td></tr>"
             for item in details["items"]
         )
-        restaurant_name=details["restaurant_name"] or "Al Omda POS"
+        restaurant_name=BRAND_NAME_AR if self.rtl else BRAND_NAME_EN
         direction="rtl" if self.rtl else "ltr"
         document=QTextDocument()
         document.setHtml(
@@ -860,7 +939,12 @@ def main():
     app.setStyleSheet(f"""
     QWidget{{background:{BG};color:{TEXT};font-size:14px;}}
     QFrame#panel{{background:{PANEL};border:1px solid #383A40;border-radius:12px;}}
-    QLabel#brand{{font-size:22px;font-weight:800;color:{ORANGE};padding:16px 4px;}}
+    QLabel#brand{{font-size:19px;font-weight:900;color:{ORANGE};padding:4px 2px 12px 2px;}}
+    QLabel#brandLogo{{background:transparent;padding:3px;border:0;}}
+    QPushButton#categoryTab{{background:#343A44;border:1px solid #4A5360;border-radius:10px;padding:10px 16px;font-size:15px;font-weight:800;}}
+    QPushButton#categoryTab:hover{{background:#414A57;border:1px solid {ORANGE};}}
+    QPushButton#categoryTab:checked{{background:{ORANGE};color:#171717;border:1px solid {ORANGE};}}
+    QLabel#emptyProducts{{background:{PANEL};border:1px dashed #505866;border-radius:14px;color:#BBC2CC;font-size:17px;font-weight:700;padding:28px;}}
     QLabel#pageTitle{{font-size:24px;font-weight:700;padding:8px 2px 14px 2px;}}
     QLabel#total{{font-size:28px;font-weight:800;color:{ORANGE};padding:12px;}}
     QLabel#report{{background:{PANEL};padding:22px;border-radius:10px;font-size:16px;}}
@@ -905,8 +989,9 @@ def main():
     QDialogButtonBox QPushButton{{min-width:112px;min-height:36px;padding:10px 16px;}}
     QMessageBox QPushButton{{min-width:100px;min-height:34px;padding:8px 14px;}}
     QTableWidget::item{{padding:7px;}}
-    QToolButton#product{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:10px;font-size:15px;font-weight:700;}}
-    QToolButton#product:hover{{border:2px solid {ORANGE};background:#34363D;}}
+    QToolButton#product{{background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #343943,stop:1 #252930);border:1px solid #505966;border-radius:15px;padding:14px;font-size:17px;font-weight:800;}}
+    QToolButton#product:hover{{border:2px solid {ORANGE};background:#3B424D;}}
+    QToolButton#product:pressed{{background:#20242B;border:2px solid {ORANGE};}}
     """)
     install_windows_titlebar_filter(app)
     pin=PinDialog(db)
