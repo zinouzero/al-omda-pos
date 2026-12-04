@@ -386,23 +386,23 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self,self.tr("تعذر تسجيل البيع","Could not record sale"),str(exc))
 
     def print_last_receipt(self):
-        if not self.last_sale_id:
-            return
+        if not self.last_sale_id:return
         details=self.db.sale_details(self.last_sale_id)
         if not details:
-            QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found"))
-            return
+            QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found")); return
         sale=details["sale"]
         rows="".join(
-            f"<tr><td>{html.escape(item['product_name'])}</td><td>{item['quantity']}</td><td>{money(item['line_total_cents'])}</td></tr>"
+            f"<tr><td>{html.escape(item['product_name'])}</td><td>{item['quantity']}</td><td>{money(item['unit_price_cents'])}</td><td>{money(item['line_total_cents'])}</td></tr>"
             for item in details["items"]
         )
+        restaurant_name=details["restaurant_name"] or "Al Omda POS"
+        direction="rtl" if self.rtl else "ltr"
         document=QTextDocument()
         document.setHtml(
-            "<html><body style='font-family:Arial;text-align:center'>"
-            f"<h2>{html.escape(details['restaurant_name'])}</h2>"
-            f"<p>{html.escape(sale['created_at'])} · #{sale['id']}</p>"
-            f"<table width='100%' cellspacing='5'><tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
+            f"<html dir='{direction}'><body style='font-family:Arial;text-align:center'>"
+            f"<h2>{html.escape(restaurant_name)}</h2>"
+            f"<p>{display_timestamp(sale['created_at'])} · #{sale['id']}</p>"
+            f"<table width='100%' cellspacing='5'><tr><th>{self.tr('المنتج','Product')}</th><th>{self.tr('الكمية','Qty')}</th><th>{self.tr('سعر الوحدة','Unit price')}</th><th>{self.tr('الإجمالي','Total')}</th></tr>"
             f"{rows}</table><hr>"
             f"<p>{self.tr('المجموع الفرعي','Subtotal')}: {money(sale['total_cents']+sale['discount_cents'])}</p>"
             f"<p>{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}</p>"
@@ -412,8 +412,7 @@ class MainWindow(QMainWindow):
         )
         printer=QPrinter(QPrinter.HighResolution)
         dialog=QPrintDialog(printer,self)
-        if dialog.exec()==QPrintDialog.Accepted:
-            document.print(printer)
+        if dialog.exec()==QPrintDialog.Accepted: document.print(printer)
 
     def refresh_expenses(self):
         if not hasattr(self,"expenses_table"):return
