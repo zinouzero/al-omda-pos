@@ -447,8 +447,9 @@ class MainWindow(QMainWindow):
         self.configure_readonly_table(self.sales_table,select_rows=True); sales_layout.addWidget(self.sales_table,1)
         actions=QHBoxLayout()
         details_btn=QPushButton(self.tr("عرض تفاصيل العملية","View sale details")); details_btn.clicked.connect(self.show_sale_details)
+        print_btn=QPushButton(self.tr("طباعة الوصل المحدد","Print selected receipt")); print_btn.clicked.connect(self.print_selected_sale_receipt)
         void_btn=QPushButton(self.tr("إلغاء البيع المحدد","Void selected sale")); void_btn.clicked.connect(self.void_selected_sale)
-        actions.addWidget(details_btn); actions.addWidget(void_btn); sales_layout.addLayout(actions)
+        actions.addWidget(details_btn); actions.addWidget(print_btn); actions.addWidget(void_btn); sales_layout.addLayout(actions)
         self.sales_table.cellDoubleClicked.connect(lambda *_: self.show_sale_details())
         self.report_tabs.addTab(sales_page,self.tr("أرشيف المبيعات","Sales archive"))
         self.update_report()
@@ -721,7 +722,17 @@ small{{font-size:7pt;color:#555;}}
 
     def print_last_receipt(self):
         if not self.last_sale_id:return
-        details=self.db.sale_details(self.last_sale_id)
+        self.print_sale_receipt(self.last_sale_id)
+
+    def print_selected_sale_receipt(self):
+        row=self.sales_table.currentRow()
+        if row<0:
+            QMessageBox.information(self,self.tr("أرشيف المبيعات","Sales archive"),self.tr("اختر عملية بيع أولاً","Select a sale first"));return
+        sale_id=int(self.sales_table.item(row,0).text())
+        self.print_sale_receipt(sale_id)
+
+    def print_sale_receipt(self,sale_id):
+        details=self.db.sale_details(sale_id)
         if not details:
             QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found")); return
         sale=details["sale"]
@@ -767,8 +778,7 @@ small{{font-size:7pt;color:#555;}}
         page_rect=printer.pageRect(QPrinter.Unit.Point)
         document.setPageSize(QSizeF(page_rect.width(),page_rect.height()))
         document.print(printer)
-        self.notify(self.tr("تم إرسال الوصل إلى الطابعة","Receipt sent to printer"))
-
+        self.notify(self.tr(f"تم إرسال وصل العملية رقم {sale_id} إلى الطابعة",f"Receipt for sale #{sale_id} sent to printer"))
     def refresh_expenses(self):
         if not hasattr(self,"expenses_table"):return
         rows=self.db.recent_expenses(200)
