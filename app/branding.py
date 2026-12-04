@@ -1,5 +1,6 @@
 import base64
 
+from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QImage, QPixmap
 
 
@@ -14,5 +15,5 @@ def brand_logo_image():
 
 def brand_logo_pixmap(width=240, height=84):
     return QPixmap.fromImage(brand_logo_image()).scaled(
-        width, height, aspectMode=1, transformMode=1
+        QSize(width, height), Qt.KeepAspectRatio, Qt.SmoothTransformation
     )
