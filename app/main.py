@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView
 )
 from .database import Database
 
@@ -363,10 +363,20 @@ class MainWindow(QMainWindow):
         table.setEditTriggers(QTableWidget.NoEditTriggers)
         table.setAlternatingRowColors(True)
         table.verticalHeader().setVisible(False)
-        table.horizontalHeader().setStretchLastSection(True)
+        table.verticalHeader().setDefaultSectionSize(46)
+        header=table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeToContents)
+        header.setStretchLastSection(True)
+        header.setMinimumSectionSize(92)
+        table.setHorizontalScrollMode(QTableWidget.ScrollPerPixel)
+        table.setVerticalScrollMode(QTableWidget.ScrollPerPixel)
         table.setWordWrap(False); table.setCornerButtonEnabled(False)
-        if select_rows: table.setSelectionBehavior(QTableWidget.SelectRows)
-        else: table.setSelectionMode(QTableWidget.NoSelection)
+        table.setShowGrid(False)
+        if select_rows:
+            table.setSelectionBehavior(QTableWidget.SelectRows)
+            table.setSelectionMode(QTableWidget.SingleSelection)
+        else:
+            table.setSelectionMode(QTableWidget.NoSelection)
     def build_settings(self):
         page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("الإعدادات","Settings")))
         tabs=QTabWidget(); tabs.setDocumentMode(True); tabs.setTabPosition(QTabWidget.North); tabs.setMovable(False); l.addWidget(tabs)
@@ -860,7 +870,11 @@ def main():
     QPushButton#primary{{background:{ORANGE};color:#171717;font-weight:800;padding:15px;}}
     QPushButton#product{{background:{PANEL};font-size:15px;font-weight:700;padding:12px;}}
     QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
-    QHeaderView::section{{background:#34363D;color:{TEXT};padding:10px;border:0;font-weight:700;}}
+    QTableWidget{{alternate-background-color:#292D35;gridline-color:#3A3F48;selection-background-color:#46566B;selection-color:#FFFFFF;}}
+    QTableWidget::item{{padding:10px 9px;border-bottom:1px solid #343943;}}
+    QTableWidget::item:alternate{{background:#292D35;}}
+    QTableWidget::item:selected{{background:#46566B;color:#FFFFFF;}}
+    QHeaderView::section{{background:#343B46;color:{TEXT};padding:13px 10px;border:0;border-bottom:2px solid {ORANGE};font-weight:800;min-height:24px;}}
     QTabWidget::pane{{border:1px solid #41444D;border-radius:10px;top:-1px;}}
     QTabBar::tab{{background:#30333A;color:{TEXT};min-width:130px;min-height:38px;padding:9px 18px;margin:3px;border:1px solid #484C55;border-radius:8px;font-weight:700;}}
     QTabBar::tab:selected{{background:{ORANGE};color:#191A1E;border-color:{ORANGE};}}
@@ -868,7 +882,6 @@ def main():
     QLabel#metric{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:18px;font-size:17px;font-weight:700;}}
     QPushButton#metricClickable{{background:{PANEL};border:1px solid {ORANGE};border-radius:12px;padding:18px;font-size:17px;font-weight:800;text-align:center;}}
     QPushButton#metricClickable:hover{{background:#414650;border:2px solid {ORANGE};}}
-    QTableWidget::item:selected{{background:#43556B;color:white;}}
     QTableCornerButton::section{{background:#34363D;border:0;}}
     QScrollArea{{border:0;}}
     QDialog{{background:#202228;border:1px solid #555963;border-radius:12px;}}
