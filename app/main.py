@@ -50,8 +50,8 @@ class PinDialog(QDialog):
 class AmountDialog(QDialog):
     def __init__(self,title,label,default=0):
         super().__init__(); self.setWindowTitle(title)
-        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default)
-        amount_row=QHBoxLayout(); amount_row.addWidget(self.amount); amount_row.addWidget(QLabel("DA")); form.addRow(label,amount_row)
+        form=QFormLayout(self); self.amount=QSpinBox(); self.amount.setRange(0,100000000); self.amount.setValue(default); self.amount.setSuffix(" DA")
+        form.addRow(label,self.amount)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
 
 class ProductDialog(QDialog):
@@ -60,7 +60,7 @@ class ProductDialog(QDialog):
         self.setWindowTitle("Product / المنتج"); form=QFormLayout(self)
         self.cat=QComboBox(); self.cats=db.categories()
         for c in self.cats: self.cat.addItem(c["name_ar"],c["id"])
-        self.ar=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000)
+        self.ar=QLineEdit(); self.price=QSpinBox(); self.price.setRange(0,10000000); self.price.setSuffix(" DA")
         self.image_label=QLabel("No image")
         pick=QPushButton("Choose image"); pick.clicked.connect(self.pick_image)
         if product:
@@ -69,7 +69,7 @@ class ProductDialog(QDialog):
             if ix>=0:self.cat.setCurrentIndex(ix)
             self.image_label.setText(Path(self.image).name if self.image else "No image")
         self.ar.setPlaceholderText("Product name / اسم المنتج")
-        form.addRow("Category / الصنف",self.cat); form.addRow("اسم المنتج",self.ar); price_row=QHBoxLayout(); price_row.addWidget(self.price); price_row.addWidget(QLabel("DA")); form.addRow("السعر",price_row); form.addRow(self.image_label,pick)
+        form.addRow("الصنف",self.cat); form.addRow("اسم المنتج",self.ar); form.addRow("السعر",self.price); form.addRow(self.image_label,pick)
         buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel); buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); form.addRow(buttons)
     def pick_image(self):
         p,_=QFileDialog.getOpenFileName(self,"Product image","","Images (*.png *.jpg *.jpeg *.webp)")
@@ -83,7 +83,7 @@ class CheckoutDialog(QDialog):
         layout=QFormLayout(self)
         self.discount=QSpinBox()
         self.discount.setRange(0,subtotal_cents//100)
-        discount_row=QHBoxLayout(); discount_row.addWidget(self.discount); discount_row.addWidget(QLabel("DA"))
+        self.discount.setSuffix(" DA"); discount_row=self.discount
         self.subtotal=QLabel(money(subtotal_cents))
         self.total=QLabel(money(subtotal_cents))
         self.expected=QLabel(money(expected_cash_cents))
@@ -108,11 +108,8 @@ class MainWindow(QMainWindow):
         self.rtl=self.lang=="ar"
         root=QWidget(); self.setCentralWidget(root); outer=QHBoxLayout(root); outer.setContentsMargins(14,14,14,14); outer.setSpacing(12)
         self.nav=QFrame(); self.nav.setObjectName("panel"); self.nav.setFixedWidth(190); navl=QVBoxLayout(self.nav)
-        self.brand_logo=QLabel(); self.brand_logo.setAlignment(Qt.AlignCenter); navl.addWidget(self.brand_logo)
+        self.brand_logo=QLabel(); self.brand_logo.hide()
         self.brand_label=QLabel("Al Omda POS"); self.brand_label.setObjectName("brand"); self.brand_label.setWordWrap(True); navl.addWidget(self.brand_label)
-        logo_path=self.db.setting("logo_path","")
-        if logo_path and Path(logo_path).exists():
-            self.brand_logo.setPixmap(QPixmap(logo_path).scaled(112,72,Qt.KeepAspectRatio,Qt.SmoothTransformation))
         self.nav_buttons=[]
         for key,ar,en in [("pos","البيع","Sales"),("expenses","المصاريف","Expenses"),("reports","التقارير","Reports"),("settings","الإعدادات","Settings")]:
             b=QPushButton(ar if self.rtl else en); b.setCheckable(True); b.clicked.connect(lambda checked=False,k=key:self.show_page(k)); navl.addWidget(b); self.nav_buttons.append((key,b))
@@ -157,9 +154,9 @@ class MainWindow(QMainWindow):
         form=self.card(); fl=QFormLayout(form)
         self.exp_cat=QComboBox()
         for x in ["أجور العمال","مشتريات ولوازم","كهرباء وماء","تنظيف","صيانة","أخرى"]: self.exp_cat.addItem(x)
-        self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); expense_amount_row=QHBoxLayout(); expense_amount_row.addWidget(self.exp_amount); expense_amount_row.addWidget(QLabel("DA"))
+        self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000); self.exp_amount.setSuffix(" DA")
         self.exp_note=QLineEdit()
-        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),expense_amount_row); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
+        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),self.exp_amount); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
         add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.clicked.connect(self.add_expense); fl.addRow(add)
         l.addWidget(form)
         l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
@@ -518,7 +515,7 @@ class MainWindow(QMainWindow):
         try:
             shutil.copy2(source_path,target)
             self.db.set_setting("logo_path",str(target))
-            self.brand_logo.setPixmap(QPixmap(str(target)).scaled(112,72,Qt.KeepAspectRatio,Qt.SmoothTransformation))
+            # Customer-facing branding is intentionally fixed and not editable.
         except OSError as exc:
             QMessageBox.critical(self,"Logo",str(exc))
 
