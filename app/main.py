@@ -161,7 +161,15 @@ class MainWindow(QMainWindow):
         self.exp_note=QLineEdit()
         fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),self.exp_amount); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
         add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.clicked.connect(self.add_expense); fl.addRow(add)
-        l.addWidget(form); l.addStretch(); return page
+        l.addWidget(form)
+        l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
+        self.expenses_table=QTableWidget(0,5)
+        self.expenses_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
+        self.expenses_table.horizontalHeader().setStretchLastSection(True)
+        self.expenses_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        l.addWidget(self.expenses_table,1)
+        self.refresh_expenses()
+        return page
 
     def build_reports(self):
         page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("التقارير والأرشيف","Reports & Archive")))
@@ -214,6 +222,7 @@ class MainWindow(QMainWindow):
         for k,b in self.nav_buttons:b.setChecked(k==key)
         if key=="settings":self.refresh_product_table();self.refresh_category_table()
         if key=="reports":self.update_report()
+        if key=="expenses":self.refresh_expenses()
 
     def refresh_session(self):
         s=self.db.current_session()
@@ -330,6 +339,14 @@ class MainWindow(QMainWindow):
         if dialog.exec()==QPrintDialog.Accepted:
             document.print(printer)
 
+    def refresh_expenses(self):
+        if not hasattr(self,"expenses_table"):return
+        rows=self.db.recent_expenses(200)
+        self.expenses_table.setRowCount(len(rows))
+        for i,x in enumerate(rows):
+            vals=[str(x["id"]),display_timestamp(x["created_at"]),x["category"],money(x["amount_cents"]),x["note"]]
+            for j,value in enumerate(vals):self.expenses_table.setItem(i,j,QTableWidgetItem(value))
+
     def add_expense(self):
         s=self.db.current_session()
         if not s:QMessageBox.warning(self,"Expense",self.tr("افتح الصندوق أولاً","Open the cash session first"));return
@@ -343,7 +360,7 @@ class MainWindow(QMainWindow):
         ))!=QMessageBox.Yes:return
         try:
             self.db.add_expense(s["id"],category,amount,note)
-            self.refresh_daily_stats()
+            self.refresh_daily_stats();self.refresh_expenses()
             self.exp_amount.setValue(1);self.exp_note.clear()
             QMessageBox.information(self,"Expense",self.tr("تم تسجيل المصروف","Expense recorded"))
         except Exception as exc:
