@@ -133,6 +133,34 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.assertEqual(ledger[0]["amount_cents"], -1000)
         self.assertEqual(ledger[0]["resulting_balance_cents"], 1000)
 
+    def test_product_sales_report_groups_names_and_excludes_voided_sales(self):
+        category = self.db.categories()[0]
+        self.db.save_product(None, category["id"], "كولا", "كولا", 9000)
+        self.db.save_product(None, category["id"], "شاورما", "شاورما", 35000)
+        products = self.db.products(category["id"])
+        cola, shawarma = products[0], products[1]
+        sid = self.db.open_session(10000)
+        first_sale = self.db.add_sale(sid, [
+            {"id": cola["id"], "name": "كولا", "price_cents": 9000, "quantity": 3},
+            {"id": shawarma["id"], "name": "شاورما", "price_cents": 35000, "quantity": 2},
+        ])
+        second_sale = self.db.add_sale(sid, [
+            {"id": cola["id"], "name": "كولا", "price_cents": 9000, "quantity": 4},
+        ])
+        self.db.void_sale(second_sale, "Test reversal")
+        today = __import__("datetime").date.today().isoformat()
+        rows = {row["product_name"]: row for row in self.db.report_product_totals(today, today)}
+        self.assertEqual(rows["كولا"]["quantity"], 3)
+        self.assertEqual(rows["كولا"]["total"], 27000)
+        self.assertEqual(rows["شاورما"]["quantity"], 2)
+        self.assertEqual(rows["شاورما"]["total"], 70000)
+
+    def test_current_session_opening_is_not_aggregated_with_previous_sessions(self):
+        first = self.db.open_session(7000000)
+        self.db.close_session(first, 7000000)
+        current = self.db.open_session(500000)
+        self.assertEqual(self.db.current_session()["opening_cash_cents"], 500000)
+        self.assertEqual(self.db.session_totals(current)["opening"], 500000)
     def test_backup_and_restore_integrity(self):
         self.db.set_setting("restaurant_name", "Test Restaurant")
         backup = Path(self.temp.name) / "backup.sqlite3"
