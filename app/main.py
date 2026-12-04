@@ -76,31 +76,48 @@ class ProductDialog(QDialog):
         if p:self.image=p; self.image_label.setText(Path(p).name)
 
 class CheckoutDialog(QDialog):
-    def __init__(self, subtotal_cents, expected_cash_cents, parent=None):
+    def __init__(self, items, subtotal_cents, expected_cash_cents, rtl=False, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Confirm sale / تأكيد البيع")
-        self.subtotal_cents=subtotal_cents
-        layout=QFormLayout(self)
-        self.discount=QSpinBox()
-        self.discount.setRange(0,subtotal_cents//100)
-        self.discount.setSuffix(" DA"); discount_row=self.discount
+        self.rtl=rtl
+        self.expected_cash_cents=expected_cash_cents
+        self.tr=lambda ar,en: ar if self.rtl else en
+        self.setWindowTitle(self.tr("تأكيد البيع","Confirm sale"))
+        self.setMinimumWidth(660); self.resize(720,520)
+        self.setLayoutDirection(Qt.RightToLeft if self.rtl else Qt.LeftToRight)
+        root=QVBoxLayout(self); root.setSpacing(12)
+        root.addWidget(QLabel(self.tr("مراجعة محتويات الطلب قبل تسجيل البيع","Review order before recording the sale")))
+        table=QTableWidget(len(items),4)
+        table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Quantity"),self.tr("سعر الوحدة","Unit price"),self.tr("الإجمالي","Line total")])
+        table.verticalHeader().setVisible(False); table.setEditTriggers(QTableWidget.NoEditTriggers); table.setSelectionMode(QTableWidget.NoSelection)
+        table.horizontalHeader().setStretchLastSection(True)
+        for i,item in enumerate(items):
+            values=(item["name"],str(item["quantity"]),money(item["price_cents"]),money(item["price_cents"]*item["quantity"]))
+            for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
+        root.addWidget(table,1)
+        form=QFormLayout()
         self.subtotal=QLabel(money(subtotal_cents))
+        self.discount=QSpinBox(); self.discount.setRange(0,subtotal_cents//100); self.discount.setSuffix(" DA")
         self.total=QLabel(money(subtotal_cents))
-        self.expected=QLabel(money(expected_cash_cents))
-        layout.addRow("Subtotal / المجموع",self.subtotal)
-        layout.addRow("تخفيض ثابت",discount_row)
-        layout.addRow("Final total / المبلغ النهائي",self.total)
-        layout.addRow("Safe before sale / الصندوق قبل البيع",self.expected)
+        self.cash_before=QLabel(money(expected_cash_cents))
+        self.cash_after=QLabel(money(expected_cash_cents+subtotal_cents))
+        form.addRow(self.tr("المجموع الفرعي","Subtotal"),self.subtotal)
+        form.addRow(self.tr("التخفيض الثابت","Fixed discount"),self.discount)
+        form.addRow(self.tr("المبلغ النهائي","Final amount"),self.total)
+        form.addRow(self.tr("رصيد الصندوق قبل البيع","Cash before sale"),self.cash_before)
+        form.addRow(self.tr("الرصيد المتوقع بعد البيع","Expected cash after sale"),self.cash_after)
+        root.addLayout(form)
         self.discount.valueChanged.connect(self.refresh_total)
         buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
-        buttons.accepted.connect(self.accept);buttons.rejected.connect(self.reject)
-        layout.addRow(buttons)
+        buttons.button(QDialogButtonBox.Ok).setText(self.tr("تأكيد البيع","Confirm sale"))
+        buttons.button(QDialogButtonBox.Cancel).setText(self.tr("إلغاء","Cancel"))
+        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject); root.addWidget(buttons)
     def refresh_total(self):
-        self.total.setText(money(self.subtotal_cents-self.discount.value()*100))
+        final=self.subtotal_cents-self.discount.value()*100
+        self.total.setText(money(final))
+        self.cash_after.setText(money(self.expected_cash_cents+final))
     @property
     def discount_cents(self):
         return self.discount.value()*100
-
 class MainWindow(QMainWindow):
     def __init__(self,db):
         super().__init__(); self.db=db; self.lang=db.setting("language","ar"); self.cart={}; self.category_id=None; self.last_sale_id=None
@@ -342,7 +359,7 @@ class MainWindow(QMainWindow):
         if not self.cart:return
         subtotal=sum(x["price_cents"]*x["quantity"] for x in self.cart.values())
         current=self.db.session_totals(s["id"])["expected"]
-        dialog=CheckoutDialog(subtotal,current,self)
+        dialog=CheckoutDialog(list(self.cart.values()),subtotal,current,self.rtl,self)
         if dialog.exec()==QDialog.Accepted:
             try:
                 sale_id=self.db.add_sale(s["id"],list(self.cart.values()),discount_cents=dialog.discount_cents)
