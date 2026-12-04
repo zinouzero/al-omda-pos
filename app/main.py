@@ -90,6 +90,7 @@ class CheckoutDialog(QDialog):
     def __init__(self, items, subtotal_cents, expected_cash_cents, rtl=False, parent=None):
         super().__init__(parent)
         self.rtl=rtl
+        self.subtotal_cents=subtotal_cents
         self.expected_cash_cents=expected_cash_cents
         self.tr=lambda ar,en: ar if self.rtl else en
         self.setWindowTitle(self.tr("تأكيد البيع","Confirm sale"))
