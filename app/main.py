@@ -609,35 +609,49 @@ class MainWindow(QMainWindow):
                 self.category_table.setItem(i,j,QTableWidgetItem(value))
 
     def add_category(self):
-        ar=self.new_cat_ar.text().strip()
-        if ar:
-            try:
-                self.db.add_category(ar,ar);self.new_cat_ar.clear()
-                self.refresh_products();self.refresh_category_table()
-            except Exception as exc:QMessageBox.warning(self,"Category",str(exc))
+        name=self.new_cat_ar.text().strip()
+        if not name:
+            QMessageBox.warning(self,self.tr("إدارة الأصناف","Category management"),self.tr("أدخل اسم الصنف أولاً","Enter a category name first")); return
+        try:
+            self.db.add_category(name,name)
+            self.new_cat_ar.clear()
+            self.refresh_products(); self.refresh_category_table()
+        except Exception as exc:
+            QMessageBox.warning(self,self.tr("تعذر إضافة الصنف","Could not add category"),str(exc))
 
     def edit_category(self):
         row=self.category_table.currentRow()
-        if row<0:return
-        cid=int(self.category_table.item(row,0).text())
-        current=next((x for x in self.db.categories() if x["id"]==cid),None)
+        if row<0:
+            QMessageBox.information(self,self.tr("إدارة الأصناف","Category management"),self.tr("اختر صنفاً أولاً","Select a category first")); return
+        category_id=int(self.category_table.item(row,0).text())
+        current=next((item for item in self.db.categories() if item["id"]==category_id),None)
         if not current:return
-        ar,ok=QInputDialog.getText(self,self.tr("تعديل الصنف","Edit category"),self.tr("اسم الصنف","Category name"),text=current["name_ar"])
+        name,ok=QInputDialog.getText(self,self.tr("تعديل الصنف","Edit category"),self.tr("اسم الصنف","Category name"),text=current["name_ar"])
         if not ok:return
+        name=name.strip()
+        if not name:
+            QMessageBox.warning(self,self.tr("إدارة الأصناف","Category management"),self.tr("اسم الصنف لا يمكن أن يكون فارغاً","Category name cannot be empty")); return
         try:
-            self.db.update_category(cid,ar,ar);self.refresh_category_table();self.refresh_products()
-        except ValueError as exc:QMessageBox.warning(self,"Category",str(exc))
+            self.db.update_category(category_id,name,name)
+            self.refresh_category_table(); self.refresh_products()
+        except Exception as exc:
+            QMessageBox.warning(self,self.tr("تعذر تعديل الصنف","Could not update category"),str(exc))
 
     def disable_category(self):
         row=self.category_table.currentRow()
-        if row<0:return
-        cid=int(self.category_table.item(row,0).text())
-        if QMessageBox.question(self,"Confirm",self.tr("تعطيل الصنف؟ يجب نقل أو تعطيل منتجاته أولاً.","Disable category? Move or disable its products first."))!=QMessageBox.Yes:return
+        if row<0:
+            QMessageBox.information(self,self.tr("إدارة الأصناف","Category management"),self.tr("اختر صنفاً أولاً","Select a category first")); return
+        category_id=int(self.category_table.item(row,0).text())
+        question=self.tr("تعطيل الصنف؟ لا يمكن تعطيله ما دامت فيه منتجات نشطة. المبيعات القديمة ستبقى محفوظة.","Disable category? It cannot be disabled while it contains active products. Historical sales remain.")
+        if QMessageBox.question(self,self.tr("تعطيل الصنف","Disable category"),question)!=QMessageBox.Yes:return
         try:
-            self.db.deactivate_category(cid);self.refresh_category_table();self.refresh_products()
-        except ValueError as exc:
-            message=self.tr("لا يمكن تعطيل صنف يحتوي منتجات نشطة. انقل المنتجات لصنف آخر أو عطّلها أولاً.","Cannot disable a category with active products. Move or disable them first.")
-            QMessageBox.warning(self,"Category",message)
+            self.db.deactivate_category(category_id)
+            self.refresh_category_table(); self.refresh_products()
+        except ValueError:
+            QMessageBox.warning(self,self.tr("تعذر تعطيل الصنف","Could not disable category"),self.tr("انقل المنتجات النشطة إلى صنف آخر أو عطّلها أولاً.","Move active products to another category or disable them first."))
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("تعذر تعطيل الصنف","Could not disable category"),str(exc))
+
     def choose_accent_color(self):
         global ORANGE
         previous=self.db.setting("accent_color",ORANGE)
