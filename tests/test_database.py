@@ -99,6 +99,39 @@ class DatabaseWorkflowTests(unittest.TestCase):
         self.db.deactivate_category(category["id"])
         self.assertNotIn(category["id"], [x["id"] for x in self.db.categories()])
 
+    def test_fixed_amount_discount_and_cash_ledger(self):
+        sid = self.db.open_session(10000)
+        sale_id = self.db.add_sale(sid, [
+            {"id": None, "name": "Cola", "price_cents": 9000, "quantity": 3}
+        ], discount_cents=5000)
+        self.assertEqual(self.db.session_totals(sid)["sales"], 22000)
+        with self.db.connect() as con:
+            sale = con.execute("SELECT total_cents,discount_cents FROM sales WHERE id=?", (sale_id,)).fetchone()
+        self.assertEqual((sale["total_cents"], sale["discount_cents"]), (22000, 5000))
+        self.db.add_expense(sid, "Transport", 2000, "Delivery")
+        ledger = self.db.cash_ledger(sid)
+        self.assertEqual(len(ledger), 3)
+        self.assertEqual(ledger[-1]["transaction_type"], "opening")
+        self.assertEqual(ledger[0]["resulting_balance_cents"], 30000)
+        self.assertEqual(self.db.integrity_check(), "ok")
+
+    def test_discount_cannot_be_negative_or_exceed_subtotal(self):
+        sid = self.db.open_session(0)
+        item = [{"id": None, "name": "Cola", "price_cents": 9000, "quantity": 1}]
+        for discount in (-1, 9001):
+            with self.assertRaisesRegex(ValueError, "invalid_discount"):
+                self.db.add_sale(sid, item, discount_cents=discount)
+        self.assertEqual(self.db.session_order_count(sid), 0)
+
+    def test_void_sale_records_reversal_in_cash_ledger(self):
+        sid = self.db.open_session(1000)
+        sale_id = self.db.add_sale(sid, [{"id": None, "name": "Tea", "price_cents": 500, "quantity": 2}])
+        self.db.void_sale(sale_id, "Mistake")
+        ledger = self.db.cash_ledger(sid)
+        self.assertEqual(ledger[0]["transaction_type"], "sale_void")
+        self.assertEqual(ledger[0]["amount_cents"], -1000)
+        self.assertEqual(ledger[0]["resulting_balance_cents"], 1000)
+
     def test_backup_and_restore_integrity(self):
         self.db.set_setting("restaurant_name", "Test Restaurant")
         backup = Path(self.temp.name) / "backup.sqlite3"
