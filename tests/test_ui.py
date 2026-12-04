@@ -71,6 +71,13 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
     def test_da_formatting_uses_integer_cents(self):
         self.assertEqual(money(150_000), "1,500.00 DA")
         self.assertEqual(money(-100_000), "-1,000.00 DA")
+        self.assertEqual(self.window.exp_amount.suffix(), "")
+        checkout = CheckoutDialog(
+            [{"name": "كولا", "price_cents": 9_000, "quantity": 1}],
+            9_000, 500_000, True, self.window,
+        )
+        self.assertEqual(checkout.discount.suffix(), "")
+        checkout.reject()
 
 
 if __name__ == "__main__":
