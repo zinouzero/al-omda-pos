@@ -4,7 +4,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize
-from PySide6.QtGui import QFont, QIcon, QTextDocument, QPixmap, QColor
+from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor
 from PySide6.QtPrintSupport import QPrinter, QPrintDialog
 import html
 from PySide6.QtWidgets import (
@@ -19,9 +19,6 @@ ORANGE = "#F28C28"
 BG = "#191A1E"
 PANEL = "#292A2F"
 TEXT = "#F3F3F3"
-MUTED = "#A7A9AE"
-GREEN = "#29B879"
-RED = "#E45B61"
 
 def money(cents: int) -> str:
     return f"{cents / 100:,.2f} DA"
@@ -194,7 +191,7 @@ class MainWindow(QMainWindow):
         root.addWidget(self.title(self.tr("التقارير والأرشيف","Reports & archive")))
         bar=QHBoxLayout(); self.period=QComboBox()
         for ar,en in [("اليوم","Today"),("هذا الأسبوع","This week"),("هذا الشهر","This month"),("هذه السنة","This year")]: self.period.addItem(self.tr(ar,en))
-        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(self.update_report)
+        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(self.update_report); self.period.currentIndexChanged.connect(self.update_report)
         bar.addWidget(QLabel(self.tr("الفترة","Period"))); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); root.addLayout(bar)
         self.report_tabs=QTabWidget(); self.report_tabs.setDocumentMode(True); root.addWidget(self.report_tabs,1)
 
@@ -616,7 +613,7 @@ class MainWindow(QMainWindow):
         s=self.db.current_session()
         if not s:return
         t=self.db.session_totals(s["id"])
-        d=AmountDialog("Close cash session",self.tr(f"المبلغ الفعلي (المتوقع {money(t['expected'])})",f"Counted cash (expected {money(t['expected'])})"))
+        d=AmountDialog(self.tr("إغلاق الصندوق","Close cash session"),self.tr(f"المبلغ الفعلي (المتوقع {money(t['expected'])})",f"Counted cash (expected {money(t['expected'])})"),rtl=self.rtl)
         if d.exec()==QDialog.Accepted:
             counted=d.amount.value()*100
             variance=counted-t["expected"]
