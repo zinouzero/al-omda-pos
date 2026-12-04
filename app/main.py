@@ -706,7 +706,7 @@ small{{font-size:7pt;color:#555;}}
 <body>
 <div class="header">
 <img class="logo" src="brand-logo">
-<div class="brand">{BRAND_NAME_AR}</div>
+<div class="brand">{self.tr(BRAND_NAME_AR,BRAND_NAME_EN)}</div>
 <div class="meta">{self.tr('رقم الوصل: ','Receipt #: ')}{sale['id']}</div>
 <div class="meta">{display_timestamp(sale['created_at'])}</div>
 </div>
@@ -739,7 +739,7 @@ small{{font-size:7pt;color:#555;}}
 
         printer=QPrinter(QPrinter.HighResolution)
         if paper_width in (58,80):
-            paper_height=max(130,95+len(items)*15)
+            paper_height=max(90,72+len(items)*16)
             page_size=QPageSize(
                 QSizeF(float(paper_width),float(paper_height)),
                 QPageSize.Unit.Millimeter,
