@@ -598,6 +598,13 @@ def main():
     QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
     QHeaderView::section{{background:#34363D;padding:8px;border:0;}}
     QScrollArea{{border:0;}}
+    QDialog{{background:#202228;border:1px solid #454851;}}
+    QMessageBox,QInputDialog{{background:#202228;}}
+    QDialog QLabel{{color:{TEXT};padding:4px;}}
+    QDialogButtonBox QPushButton{{min-width:100px;padding:10px 16px;}}
+    QTableWidget::item{{padding:7px;}}
+    QToolButton#product{{background:{PANEL};border:1px solid #41444D;border-radius:12px;padding:10px;font-size:15px;font-weight:700;}}
+    QToolButton#product:hover{{border:2px solid {ORANGE};background:#34363D;}}
     """)
     pin=PinDialog(db)
     if pin.exec()!=QDialog.Accepted:return 0
