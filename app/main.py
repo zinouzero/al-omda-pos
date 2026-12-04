@@ -64,7 +64,7 @@ class ProductDialog(QDialog):
         self.image_label=QLabel("No image")
         pick=QPushButton("Choose image"); pick.clicked.connect(self.pick_image)
         if product:
-            self.ar.setText(product["name_ar"]); self.en.setText(product["name_en"]); self.price.setValue(product["price_cents"]//100); self.image=product["image_path"]
+            self.ar.setText(product["name_ar"]); self.price.setValue(product["price_cents"]//100); self.image=product["image_path"]
             ix=self.cat.findData(product["category_id"])
             if ix>=0:self.cat.setCurrentIndex(ix)
             self.image_label.setText(Path(self.image).name if self.image else "No image")
@@ -178,6 +178,9 @@ class MainWindow(QMainWindow):
         run=QPushButton(self.tr("عرض","Show")); run.clicked.connect(self.update_report); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); l.addLayout(bar)
         self.report_cards=QHBoxLayout(); l.addLayout(self.report_cards)
         self.report_text=QLabel(); self.report_text.setObjectName("report"); l.addWidget(self.report_text)
+        self.cash_summary=QLabel(); self.cash_summary.setObjectName("report"); l.addWidget(self.cash_summary)
+        l.addWidget(QLabel(self.tr("ملخص المنتجات المباعة","Products sold breakdown")))
+        self.product_totals_table=QTableWidget(0,3); self.product_totals_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية المباعة","Qty sold"),self.tr("إجمالي المبيعات","Sales total")]); self.product_totals_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.product_totals_table,1)
         l.addWidget(QLabel(self.tr("آخر الأيام","Recent sessions")))
         self.sessions_table=QTableWidget(0,5); self.sessions_table.setHorizontalHeaderLabels([self.tr("التاريخ","Date"),self.tr("الحالة","Status"),self.tr("المبيعات","Sales"),self.tr("المصاريف","Expenses"),self.tr("الفارق","Variance")]); self.sessions_table.horizontalHeader().setStretchLastSection(True); self.sessions_table.setEditTriggers(QTableWidget.NoEditTriggers); l.addWidget(self.sessions_table,1)
         l.addWidget(QLabel(self.tr("آخر المبيعات","Recent sales")))
@@ -374,6 +377,14 @@ class MainWindow(QMainWindow):
         else:start=today.replace(month=1,day=1);end=today
         r=self.db.report(start.isoformat(),end.isoformat())
         self.report_text.setText(f"{self.tr('المبيعات','Sales')}: {money(r['sales'])}     {self.tr('المصاريف','Expenses')}: {money(r['expenses'])}     {self.tr('الطلبات','Orders')}: {r['orders']}     {self.tr('صافي الحركة','Net cash flow')}: {money(r['net_cash_flow'])}")
+        opening=self.db.report_opening_cash(start.isoformat(),end.isoformat())
+        current=self.db.current_session()
+        current_cash=self.db.session_totals(current["id"])["expected"] if current else 0
+        self.cash_summary.setText(f"{self.tr('مجموع المبلغ الأولي للصناديق','Total opening cash')}: {money(opening)}    •    {self.tr('الرصيد الحالي المتوقع','Current expected cash')}: {money(current_cash)}")
+        product_rows=self.db.report_product_totals(start.isoformat(),end.isoformat())
+        self.product_totals_table.setRowCount(len(product_rows))
+        for i,item in enumerate(product_rows):
+            for j,value in enumerate((item["product_name"],str(item["quantity"]),money(item["total"]))): self.product_totals_table.setItem(i,j,QTableWidgetItem(value))
         rows=self.db.recent_sessions();self.sessions_table.setRowCount(len(rows))
         for i,x in enumerate(rows):
             vals=[display_timestamp(x["opened_at"]),self.tr("مفتوح" if x["status"]=="open" else "مغلق","Open" if x["status"]=="open" else "Closed"),money(x["sales_total"]),money(x["expense_total"]),money(x["variance_cents"] or 0)]
