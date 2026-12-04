@@ -425,7 +425,7 @@ class MainWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self,"Expense",str(exc))
     def update_report(self):
-        if not hasattr(self,"report_text") and not hasattr(self,"sales_metric"): return
+        if not hasattr(self,"sales_metric"): return
         today=date.today(); idx=self.period.currentIndex() if hasattr(self,"period") else 0
         if idx==0: start=end=today
         elif idx==1: start=today-timedelta(days=today.weekday()); end=today
@@ -477,27 +477,32 @@ class MainWindow(QMainWindow):
     def show_sale_details(self):
         row=self.sales_table.currentRow()
         if row<0:
-            QMessageBox.information(self,"POS",self.tr("اختر عملية بيع أولاً","Select a sale first")); return
+            QMessageBox.information(self,self.tr("أرشيف المبيعات","Sales archive"),self.tr("اختر عملية بيع أولاً","Select a sale first")); return
         sale_id=int(self.sales_table.item(row,0).text())
         details=self.db.sale_details(sale_id)
         if not details:return
         sale=details["sale"]
         dialog=QDialog(self)
-        dialog.setWindowTitle(self.tr(f"تفاصيل البيع رقم {sale_id}",f"Sale #{sale_id} details"))
-        dialog.resize(650,460)
-        layout=QVBoxLayout(dialog)
-        layout.addWidget(QLabel(f"{display_timestamp(sale['created_at'])}    •    {money(sale['total_cents'])}"))
+        dialog.setWindowTitle(self.tr(f"تفاصيل عملية البيع رقم {sale_id}",f"Sale #{sale_id} details"))
+        dialog.setLayoutDirection(Qt.RightToLeft if self.rtl else Qt.LeftToRight)
+        dialog.setMinimumSize(680,480)
+        layout=QVBoxLayout(dialog); layout.setSpacing(10)
+        layout.addWidget(QLabel(self.tr("التاريخ والوقت: ","Date & time: ")+display_timestamp(sale["created_at"])))
         table=QTableWidget(len(details["items"]),4)
-        table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("سعر الوحدة","Unit price"),self.tr("الكمية","Quantity"),self.tr("المجموع","Total")])
-        table.setEditTriggers(QTableWidget.NoEditTriggers)
+        table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Quantity"),self.tr("سعر الوحدة","Unit price"),self.tr("مجموع السطر","Line total")])
+        table.setEditTriggers(QTableWidget.NoEditTriggers); table.setSelectionMode(QTableWidget.NoSelection)
+        table.verticalHeader().setVisible(False); table.horizontalHeader().setStretchLastSection(True)
         for i,item in enumerate(details["items"]):
-            values=(item["product_name"],money(item["unit_price_cents"]),str(item["quantity"]),money(item["line_total_cents"]))
+            values=(item["product_name"],str(item["quantity"]),money(item["unit_price_cents"]),money(item["line_total_cents"]))
             for j,value in enumerate(values): table.setItem(i,j,QTableWidgetItem(value))
-        layout.addWidget(table)
-        layout.addWidget(QLabel(f"{self.tr('التخفيض','Discount')}: {money(sale['discount_cents'])}"))
+        layout.addWidget(table,1)
+        subtotal=sale["total_cents"]+sale["discount_cents"]
+        layout.addWidget(QLabel(self.tr("المجموع الفرعي: ","Subtotal: ")+money(subtotal)))
+        layout.addWidget(QLabel(self.tr("التخفيض: ","Discount: ")+money(sale["discount_cents"])))
+        layout.addWidget(QLabel(self.tr("المبلغ النهائي: ","Final amount: ")+money(sale["total_cents"])))
         buttons=QDialogButtonBox(QDialogButtonBox.Close)
+        buttons.button(QDialogButtonBox.Close).setText(self.tr("إغلاق","Close"))
         buttons.rejected.connect(dialog.reject)
-        buttons.accepted.connect(dialog.accept)
         layout.addWidget(buttons)
         dialog.exec()
 
