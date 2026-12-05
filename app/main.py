@@ -398,6 +398,12 @@ class MainWindow(QMainWindow):
         self.category_scroll.setWidget(self.category_host)
         ll.addWidget(self.category_scroll)
         self.category_buttons=[]
+        self.product_search=QLineEdit()
+        self.product_search.setPlaceholderText(self.tr("ابحث عن منتج في هذا الصنف...","Search products in this category..."))
+        self.product_search.setClearButtonEnabled(True)
+        self.product_search.setMinimumHeight(42)
+        self.product_search.textChanged.connect(lambda *_: self.relayout_product_cards())
+        ll.addWidget(self.product_search)
         self.products_scroll=QScrollArea()
         self.products_scroll.setWidgetResizable(True)
         self.products_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -408,6 +414,10 @@ class MainWindow(QMainWindow):
         self.products_grid.setHorizontalSpacing(14); self.products_grid.setVerticalSpacing(14)
         self.products_scroll.setWidget(self.products_host)
         self.product_cards=[]
+        self.search_empty_label=QLabel(self.tr("لا توجد نتائج مطابقة","No matching products"))
+        self.search_empty_label.setObjectName("emptyProducts")
+        self.search_empty_label.setAlignment(Qt.AlignCenter)
+        self.search_empty_label.setMinimumHeight(150)
         ll.addWidget(self.products_scroll,1)
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
@@ -846,12 +856,18 @@ class MainWindow(QMainWindow):
         columns=max(1,min(4,(available+14)//(260+14)))
         for col in range(4):
             self.products_grid.setColumnStretch(col,1 if col<columns else 0)
-        if self.product_cards:
-            for index,button in enumerate(self.product_cards):
+        query=self.product_search.text().strip().casefold() if hasattr(self,"product_search") else ""
+        visible_cards=[button for button in self.product_cards if query in button.toolTip().casefold()]
+        if visible_cards:
+            for index,button in enumerate(visible_cards):
                 self.products_grid.addWidget(button,index//columns,index%columns)
-            rows=(len(self.product_cards)+columns-1)//columns
+            rows=(len(visible_cards)+columns-1)//columns
             for row in range(rows):
                 self.products_grid.setRowStretch(row,0)
+        elif self.product_cards and query:
+            self.search_empty_label.setText(self.tr("ما لقيناش منتج بهذا الاسم في الصنف الحالي","No products match this search in the current category"))
+            self.products_grid.addWidget(self.search_empty_label,0,0,1,columns)
+            self.products_grid.setRowStretch(0,1)
         elif self.empty_products_label:
             self.products_grid.addWidget(self.empty_products_label,0,0,1,columns)
             self.products_grid.setRowStretch(0,1)
