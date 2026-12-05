@@ -85,7 +85,8 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
     def test_sales_archive_search_filters_by_sale_id_and_date(self):
         self.db.add_sale(self.current_session,[{"id":None,"name":"كولا","price_cents":9000,"quantity":1}])
         self.window.update_report()
-        self.window.sales_search.setText("كولا")
+        sale_date=self.window.sales_table.item(0,1).text()
+        self.window.sales_search.setText(sale_date)
         self.app.processEvents()
         self.assertFalse(self.window.sales_table.isRowHidden(0))
         self.window.sales_search.setText("not-a-sale")
