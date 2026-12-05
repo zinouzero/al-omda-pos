@@ -931,9 +931,9 @@ class MainWindow(QMainWindow):
         value=int(cents)
         whole,fraction=divmod(abs(value),100)
         sign="-" if value<0 else ""
-        currency="DA"
-        # Keep the number and currency together and force a left-to-right number run.
-        return f"<span class='money' dir='ltr'>\u200e{sign}{whole:,}.{fraction:02d}&nbsp;{currency}\u200e</span>"
+        # Isolate the amount from Arabic labels so digits and currency never swap places.
+        return (f"<span class='money' dir='ltr'><bdi>{sign}{whole:,}.{fraction:02d}</bdi>"
+                f"&nbsp;<span class='currency' dir='rtl'>دج</span></span>")
 
     def build_receipt_html(self,sale,items,paper_width):
         narrow=int(paper_width)==58
@@ -1006,20 +1006,20 @@ class MainWindow(QMainWindow):
 <html dir="{direction}">
 <head><meta charset="utf-8"><style>
 body{{width:{content_width-12}px;margin:0 auto;padding:5px 6px;background:#fff;color:#111;
-font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35;}}
+font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;}}
 *{{color:#111;}}
 .header{{text-align:center;padding:2px 0 9px;border-bottom:1px dashed #555;}}
-.logo{{width:{132 if narrow else 166}px;height:auto;}}
-.brand{{font-size:{15 if narrow else 17}pt;font-weight:800;margin:3px 0 5px;}}
+.logo{{width:{112 if narrow else 142}px;height:auto;max-height:62px;object-fit:contain;}}
+.brand{{font-size:{14 if narrow else 16}pt;font-weight:800;margin:3px 0 2px;}}
 .receipt-kind{{font-size:8pt;color:#444;}}
 .meta{{width:100%;border-collapse:collapse;margin-top:7px;}}
-.meta td{{padding:2px 0;font-size:8pt;}}
+.meta td{{padding:2.5px 1px;font-size:8pt;}}
 .meta .meta-label{{text-align:right;color:#555;}}
 .meta .meta-value{{text-align:left;direction:ltr;white-space:nowrap;font-weight:700;}}
 .voided{{margin:8px 0;padding:6px;border:1.5px solid #333;text-align:center;font-size:12pt;font-weight:900;}}
 .items{{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:9px;}}
-.items th{{font-size:{7.5 if narrow else 8.5}pt;font-weight:800;padding:5px 2px;border-bottom:1.5px solid #222;text-align:center;}}
-.items td{{padding:6px 2px;border-bottom:1px dotted #aaa;vertical-align:middle;overflow-wrap:anywhere;}}
+.items th{{font-size:{7.5 if narrow else 8.5}pt;font-weight:800;padding:6px 2px;border-bottom:1.5px solid #222;text-align:center;}}
+.items td{{padding:7px 2px;border-bottom:1px dotted #aaa;vertical-align:middle;overflow-wrap:anywhere;}}
 .items .product-heading{{text-align:right;}}
 .items .product-name{{font-weight:700;text-align:right;}}
 .items .qty{{text-align:center;direction:ltr;white-space:nowrap;}}
@@ -1030,12 +1030,12 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
 .narrow-detail td{{padding:1px 0;border:0;font-size:8pt;}}
 .narrow-detail .quantity-unit{{text-align:right;white-space:nowrap;}}
 .narrow-detail .line-total{{text-align:left;direction:ltr;white-space:nowrap;font-size:8.5pt;}}
-.money{{direction:ltr;white-space:nowrap;font-weight:inherit;}}
+.money{{direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-weight:inherit;}} .currency{{unicode-bidi:isolate;}}
 .totals{{width:100%;border-collapse:collapse;margin-top:10px;border-top:1px dashed #555;}}
 .totals td{{padding:4px 1px;vertical-align:middle;}}
 .totals .label{{text-align:right;color:#333;}}
 .totals .value{{text-align:left;direction:ltr;white-space:nowrap;font-weight:700;}}
-.totals .final td{{border-top:1.8px solid #222;padding-top:8px;font-size:{13 if narrow else 15}pt;font-weight:900;}}
+.totals .final td{{border-top:1.8px solid #222;padding-top:9px;font-size:{12 if narrow else 14}pt;font-weight:900;}}
 .footer{{text-align:center;margin-top:10px;padding-top:8px;border-top:1px dashed #555;font-size:8.5pt;font-weight:700;}}
 .footer-note{{font-size:7.5pt;font-weight:400;color:#555;margin-top:3px;}}
 </style></head>
