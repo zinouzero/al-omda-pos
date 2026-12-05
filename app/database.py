@@ -268,6 +268,27 @@ class Database:
                 "FROM sales s ORDER BY s.id DESC LIMIT ?",(limit,)
             ).fetchall()
 
+    def sales_history(self, search=""):
+        """Return the complete sale archive, newest first; optional SQL-safe text search."""
+        query=str(search or "").strip()
+        with self.connect() as c:
+            if query.isdigit():
+                return c.execute(
+                    "SELECT s.id,s.created_at,s.total_cents,s.status,s.session_id "
+                    "FROM sales s WHERE s.id=? ORDER BY s.id DESC",(int(query),)
+                ).fetchall()
+            if query:
+                pattern="%"+query.replace("%","\\%").replace("_","\\_")+"%"
+                return c.execute(
+                    "SELECT s.id,s.created_at,s.total_cents,s.status,s.session_id "
+                    "FROM sales s WHERE s.created_at LIKE ? ESCAPE '\\\\' "
+                    "ORDER BY s.id DESC",(pattern,)
+                ).fetchall()
+            return c.execute(
+                "SELECT s.id,s.created_at,s.total_cents,s.status,s.session_id "
+                "FROM sales s ORDER BY s.id DESC"
+            ).fetchall()
+
     def latest_completed_sale_id(self):
         with self.connect() as c:
             row=c.execute(
