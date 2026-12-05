@@ -268,6 +268,13 @@ class Database:
                 "FROM sales s ORDER BY s.id DESC LIMIT ?",(limit,)
             ).fetchall()
 
+    def latest_completed_sale_id(self):
+        with self.connect() as c:
+            row=c.execute(
+                "SELECT id FROM sales WHERE status='completed' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+            return int(row["id"]) if row else None
+
     def void_sale(self,sale_id,reason):
         reason=str(reason or "").strip()
         if not reason:
