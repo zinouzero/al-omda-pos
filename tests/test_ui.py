@@ -7,6 +7,8 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton, QDialog
+from PySide6.QtCore import QUrl
+from PySide6.QtGui import QTextDocument
 
 from app.database import Database
 from app.branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image
@@ -73,6 +75,8 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         )
         self.assertEqual(dialog.paper_width, 58)
         self.assertIn("Thermal receipt", dialog.preview.toHtml())
+        logo_resource=dialog.preview.document().resource(QTextDocument.ImageResource,QUrl("brand-logo"))
+        self.assertFalse(logo_resource.isNull())
         self.assertFalse(dialog.print_button.isEnabled())
         self.assertIn("لم يتم العثور على طابعة", dialog.printer_label.text())
         dialog.request_print()
