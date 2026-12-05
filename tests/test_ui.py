@@ -230,6 +230,29 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             ["رقم","اسم الصنف"],
         )
 
+    def test_language_switch_preserves_current_order_category_and_page(self):
+        category_id=self.db.categories()[0]["id"]
+        self.db.save_product(None,category_id,"شاورما","Shawarma",45000)
+        product=self.db.products(category_id)[0]
+        self.window.cart[product["id"]]={
+            "id":product["id"],"name":"شاورما","price_cents":45000,"quantity":2
+        }
+        self.window.category_id=category_id
+        self.window.show_page("reports")
+        self.window.toggle_language()
+        replacements=[
+            widget for widget in self.app.topLevelWidgets()
+            if isinstance(widget,MainWindow) and widget is not self.window
+        ]
+        self.assertTrue(replacements)
+        replacement=replacements[-1]
+        self.assertEqual(self.db.setting("language"),"en")
+        self.assertEqual(replacement.cart[product["id"]]["quantity"],2)
+        self.assertEqual(replacement.category_id,category_id)
+        self.assertIs(replacement.stack.currentWidget(),replacement.pages["reports"])
+        replacement._switching=True
+        replacement.close()
+
     def test_checkout_has_three_explicit_paths(self):
         dialog=CheckoutDialog(
             [{"name":"كولا","price_cents":9000,"quantity":1}],
