@@ -60,4 +60,17 @@ Use semantic color with text/icon labels as well; never rely on color alone to c
 - Avoid tiny icons without labels/tooltips.
 
 ## Status
-This is the initial design direction, not a final pixel-perfect specification. Screen mockups and usability review come next.
+## Implemented UI/UX conventions
+- The POS keeps a persistent order panel, category-first navigation, and responsive product cards.
+- Settings are separated into Products, Categories, Appearance, Language, and Backup & Security.
+- Read-only financial tables hide numeric row headers, use consistent row heights, dark alternating surfaces, and explicit selection states.
+- Session archives show both opening and closing timestamps.
+- Cash dialogs keep DA outside editable numeric inputs.
+- Receipt design is thermal-first: 80 mm uses a four-column item table; 58 mm uses a compact two-line item layout with quantity × unit price and line total. The receipt includes a fixed restaurant identity, transaction timestamp, subtotal, discount and final total.
+- Receipt preview remains available without a printer; printing is enabled only when Windows reports a default printer. Paper width is detected from the driver when available, otherwise the saved/default fallback is disclosed.
+- Thermal printing is submitted directly to the Windows default printer without a printer-selection dialog.
+
+## Review notes
+- CI verifies database logic, Qt interface smoke tests, receipt HTML content and sizing behaviour, settings navigation, and application compilation.
+- Physical thermal printer output, cutter behaviour, driver-specific margins and Arabic glyph rendering still require a real 58 mm or 80 mm printer.
+- This document describes implemented conventions; it does not claim a physical printer test.
