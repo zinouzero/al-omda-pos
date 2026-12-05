@@ -250,6 +250,19 @@ class DatabaseWorkflowTests(unittest.TestCase):
         restored_logo = Path(self.db.setting("logo_path"))
         self.assertTrue(restored_logo.exists())
         self.assertEqual(restored_logo.read_bytes(), b"logo-content")
+    def test_expense_history_filters_full_calendar_date_range(self):
+        sid = self.db.open_session(0)
+        first = self.db.add_expense(sid, "Utilities", 1000, "first")
+        second = self.db.add_expense(sid, "Cleaning", 2000, "second")
+        third = self.db.add_expense(sid, "Maintenance", 3000, "third")
+        with self.db.connect() as con:
+            con.execute("UPDATE expenses SET created_at=? WHERE id=?", ("2026-12-01T10:00:00", first))
+            con.execute("UPDATE expenses SET created_at=? WHERE id=?", ("2026-12-05T10:00:00", second))
+            con.execute("UPDATE expenses SET created_at=? WHERE id=?", ("2026-12-10T10:00:00", third))
+        rows = self.db.report_expenses("2026-12-03", "2026-12-08")
+        self.assertEqual([row["id"] for row in rows], [second])
+        self.assertEqual(self.db.report_expenses("2026-12-01", "2026-12-10")[0]["id"], third)
+
     def test_sales_history_returns_more_than_recent_sales_limit(self):
         sid = self.db.open_session(0)
         created = []
