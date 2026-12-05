@@ -734,8 +734,22 @@ class MainWindow(QMainWindow):
         self.setLayoutDirection(Qt.RightToLeft if self.rtl else Qt.LeftToRight)
 
     def toggle_language(self):
+        current_page=next(
+            (key for key,page in self.pages.items() if page is self.stack.currentWidget()),
+            "pos"
+        )
+        saved_cart={product_id:dict(item) for product_id,item in self.cart.items()}
+        saved_category_id=self.category_id
+        saved_last_sale_id=self.last_sale_id
         self.db.set_setting("language","en" if self.rtl else "ar")
         replacement=MainWindow(self.db)
+        replacement.cart=saved_cart
+        replacement.category_id=saved_category_id
+        replacement.last_sale_id=saved_last_sale_id or replacement.latest_completed_sale_id()
+        replacement.refresh_products()
+        replacement.refresh_cart()
+        replacement.print_receipt_btn.setEnabled(replacement.last_sale_id is not None)
+        replacement.show_page(current_page)
         replacement.show()
         self._switching=True
         self.close()
