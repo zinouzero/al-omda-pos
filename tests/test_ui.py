@@ -177,6 +177,42 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
                 return [Page()]
         self.assertEqual(self.window.detect_receipt_paper_width(PrinterInfo()), 80)
 
+    def test_settings_are_split_into_focused_tabs(self):
+        tabs=self.window.pages["settings"].findChild(__import__("PySide6").QtWidgets.QTabWidget)
+        self.assertIsNotNone(tabs)
+        self.assertEqual(tabs.count(),5)
+        self.assertEqual(
+            [tabs.tabText(i) for i in range(tabs.count())],
+            ["المنتجات","الأصناف","المظهر والألوان","اللغة","النسخ والحماية"],
+        )
+        self.assertEqual(
+            [self.window.product_table.horizontalHeaderItem(i).text() for i in range(3)],
+            ["رقم","اسم المنتج","السعر"],
+        )
+        self.assertEqual(
+            [self.window.category_table.horizontalHeaderItem(i).text() for i in range(2)],
+            ["رقم","اسم الصنف"],
+        )
+
+    def test_checkout_has_three_explicit_paths(self):
+        dialog=CheckoutDialog(
+            [{"name":"كولا","price_cents":9000,"quantity":1}],
+            9000,500000,True,self.window
+        )
+        self.assertEqual(dialog.print_and_confirm_button.text(),"طباعة ثم تأكيد البيع")
+        self.assertEqual(dialog.confirm_button.text(),"تأكيد بدون طباعة")
+        self.assertEqual(dialog.cancel_button.text(),"إلغاء")
+        dialog.print_and_confirm_button.click()
+        self.assertTrue(dialog.print_requested)
+        self.assertEqual(dialog.result(),dialog.Accepted)
+
+    def test_pos_cart_controls_have_accessible_tooltips(self):
+        buttons=self.window.pages["pos"].findChildren(__import__("PySide6").QtWidgets.QPushButton)
+        tooltips=[button.toolTip() for button in buttons]
+        self.assertIn("زيادة الكمية المحددة",tooltips)
+        self.assertIn("إنقاص الكمية المحددة",tooltips)
+        self.assertIn("حذف المنتج المحدد من الطلب",tooltips)
+
     def test_reports_have_named_separate_tabs_and_readonly_tables(self):
         self.assertEqual(self.window.report_tabs.count(), 4)
         self.assertEqual(
