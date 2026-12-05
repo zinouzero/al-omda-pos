@@ -339,6 +339,15 @@ class Database:
             expenses=c.execute("SELECT COALESCE(SUM(amount_cents),0) FROM expenses e JOIN sessions x ON x.id=e.session_id WHERE x.business_date BETWEEN ? AND ?",(start,end)).fetchone()[0]
             orders=c.execute("SELECT COUNT(*) FROM sales s JOIN sessions x ON x.id=s.session_id WHERE x.business_date BETWEEN ? AND ? AND s.status='completed'",(start,end)).fetchone()[0]
             return {"sales":sales,"expenses":expenses,"orders":orders,"net_cash_flow":sales-expenses}
+    def report_expenses(self,start,end):
+        """Return every expense whose recorded calendar date falls in the inclusive range."""
+        with self.connect() as c:
+            return c.execute(
+                "SELECT e.id,e.created_at,e.category,e.amount_cents,e.note,e.session_id "
+                "FROM expenses e WHERE substr(e.created_at,1,10) BETWEEN ? AND ? "
+                "ORDER BY e.id DESC",(start,end)
+            ).fetchall()
+
     def recent_expenses(self,limit=100):
         with self.connect() as c:
             return c.execute(
