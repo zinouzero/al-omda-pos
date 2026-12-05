@@ -25,7 +25,7 @@ jobs:
         run: python -u -m unittest discover -s tests -p "test_database.py" -v
         timeout-minutes: 3
       - name: Run Qt UI regression tests
-        run: python -u -m unittest discover -s tests -p "test_ui.py" -v
+        run: python -u tests/run_ui_tests.py
         timeout-minutes: 4
         env:
           QT_QPA_PLATFORM: offscreen
