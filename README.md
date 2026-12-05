@@ -10,7 +10,8 @@ Generic, offline-first Windows restaurant POS designed to be branded by the dist
 - Separate report tabs for financial overview, products sold, cash sessions and sales archive.
 - Arabic (RTL) and English (LTR).
 - Local SQLite database, ZIP backup and restore including product images.
-- Printable receipts for completed sales.
+- Thermal receipt preview and printing for completed sales (58 mm / 80 mm layouts, selected by the Windows printer driver where available).
+- Receipt reprint for the last completed sale or any selected sale in the archive.
 - Cashier PIN stored using salted PBKDF2; legacy prototype PIN hashes are upgraded after successful login.
 - Critical cash operations recorded in an audit log and cash movement ledger.
 - Customer-facing settings do not expose restaurant name or logo changes; the distributor prepares branding before delivery.
