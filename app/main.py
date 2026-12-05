@@ -1362,8 +1362,7 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
     def refresh_sales_archive(self):
         if not hasattr(self,"sales_table"):
             return
-        query=self.sales_search.text().strip() if hasattr(self,"sales_search") else ""
-        sales=self.db.sales_history(query)
+        sales=self.db.sales_history()
         self.sales_table.setRowCount(len(sales))
         for i,sale in enumerate(sales):
             status_labels={
@@ -1387,16 +1386,10 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
         if not hasattr(self,"sales_table") or not hasattr(self,"sales_search"):
             return
         query=self.sales_search.text().strip().casefold()
-        if query:
-            # The database query fetches matching records across the complete archive.
-            # Keep this final pass for localized status text and formatted timestamps.
-            for row in range(self.sales_table.rowCount()):
-                values=[self.sales_table.item(row,col).text() if self.sales_table.item(row,col) else ""
-                        for col in range(self.sales_table.columnCount())]
-                self.sales_table.setRowHidden(row,query not in " ".join(values).casefold())
-        else:
-            for row in range(self.sales_table.rowCount()):
-                self.sales_table.setRowHidden(row,False)
+        for row in range(self.sales_table.rowCount()):
+            values=[self.sales_table.item(row,col).text() if self.sales_table.item(row,col) else ""
+                    for col in range(self.sales_table.columnCount())]
+            self.sales_table.setRowHidden(row,bool(query) and query not in " ".join(values).casefold())
 
     def show_sale_details(self):
         row=self.sales_table.currentRow()
