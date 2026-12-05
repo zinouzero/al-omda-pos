@@ -5,6 +5,7 @@ on:
 jobs:
   database-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -16,8 +17,15 @@ jobs:
           sudo apt-get install -y libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1
       - name: Install application dependencies
         run: python -m pip install -r requirements.txt
-      - name: Run database and UI tests
-        run: python -m unittest discover -s tests -v
+      - name: Run database tests
+        run: python -u -m unittest discover -s tests -p "test_database.py" -v
+        timeout-minutes: 3
+      - name: Run Qt UI regression tests
+        run: python -u -m unittest discover -s tests -p "test_ui.py" -v
+        timeout-minutes: 4
         env:
           QT_QPA_PLATFORM: offscreen
-      - run: python -m compileall -q app run.py
+          PYTHONUNBUFFERED: "1"
+      - name: Compile application modules
+        run: python -m compileall -q app run.py
+        timeout-minutes: 2
