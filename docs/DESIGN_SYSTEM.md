@@ -24,8 +24,8 @@ A calm, modern dark point-of-sale interface inspired by the user's supplied rest
 Use semantic color with text/icon labels as well; never rely on color alone to communicate status.
 
 ## Typography and numbers
-- Arabic: Cairo or IBM Plex Sans Arabic (final font licensing/availability to be checked).
-- English: Inter.
+- Use the Windows-friendly Segoe UI stack with clear Arabic fallback and readable weights.
+- Keep monetary values and quantities consistently formatted with tabular-looking numerals.
 - Use tabular numerals for money and quantities.
 - Display currency explicitly as DA.
 - Keep amounts high-contrast and visually distinct from labels.
@@ -50,7 +50,8 @@ Use semantic color with text/icon labels as well; never rely on color alone to c
 - Arabic is RTL; English is LTR.
 - Direction must change layout, alignment, navigation, and order panel placement appropriately.
 - All UI labels, validation messages, dialogs, reports, and notifications must be translated.
-- Product names and restaurant-provided content remain user-entered data.
+- Product names remain user-entered data and do not change when the interface language changes.
+- Restaurant branding is embedded by the distributor and cannot be changed by the restaurant user.
 
 ## Accessibility and usability
 - Strong contrast for text and financial numbers.
@@ -59,7 +60,6 @@ Use semantic color with text/icon labels as well; never rely on color alone to c
 - Clear empty states and confirmation for destructive actions.
 - Avoid tiny icons without labels/tooltips.
 
-## Status
 ## Implemented UI/UX conventions
 - The POS keeps a persistent order panel, category-first navigation, and responsive product cards.
 - Settings are separated into Products, Categories, Appearance, Language, and Backup & Security.
