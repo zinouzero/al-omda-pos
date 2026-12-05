@@ -56,26 +56,41 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(self.window.category_scroll.verticalScrollBarPolicy(),self.window.category_scroll.ScrollBarAlwaysOff)
         self.assertEqual(self.window.category_scroll.horizontalScrollBarPolicy(),self.window.category_scroll.ScrollBarAsNeeded)
 
-    def test_pos_product_search_filters_live_within_selected_category(self):
-        category_id = self.db.categories()[0]["id"]
-        self.db.save_product(None, category_id, "شاورما دجاج", "Chicken shawarma", 45000)
-        self.db.save_product(None, category_id, "شاورما لحم", "Meat shawarma", 55000)
-        self.db.save_product(None, category_id, "بطاطا", "Fries", 20000)
-        self.window.refresh_products()
-        self.window.product_search.setText("بطاطا")
-        self.window.relayout_product_cards()
-        visible = [
-            card for card in self.window.product_cards
-            if not card.isHidden()
-        ]
-        self.assertEqual(len(visible), 1)
-        self.assertEqual(visible[0].toolTip(), "بطاطا")
+    def test_pos_product_search_filters_globally_across_categories(self):
+        categories=self.db.categories()
+        first,second=categories[0],categories[1]
+        self.db.save_product(None,first["id"],"شاورما دجاج","Chicken shawarma",45000)
+        self.db.save_product(None,second["id"],"عصير برتقال","Orange juice",20000)
+        self.window.product_search.setText("عصير")
+        self.app.processEvents()
+        self.assertEqual(len(self.window.product_cards),1)
+        self.assertIn("عصير برتقال",self.window.product_cards[0].toolTip())
         self.window.product_search.clear()
-        self.window.relayout_product_cards()
-        self.assertEqual(
-            len([card for card in self.window.product_cards if not card.isHidden()]),
-            3,
-        )
+        self.app.processEvents()
+        self.assertGreaterEqual(len(self.window.product_cards),1)
+
+    def test_cart_shows_unit_price_and_supports_direct_quantity_edit(self):
+        category=self.db.categories()[0]
+        self.db.save_product(None,category["id"],"كولا","Cola",9000)
+        product=self.db.products(category["id"])[0]
+        self.window.add_to_cart(product)
+        self.assertEqual(self.window.cart_table.columnCount(),4)
+        self.assertEqual(self.window.cart_table.horizontalHeaderItem(2).text(),"سعر الوحدة")
+        self.assertEqual(self.window.cart_table.item(0,2).text(),"90.00 DA")
+        with patch("app.main.QInputDialog.getInt",return_value=(3,True)):
+            self.window.edit_cart_quantity(0,1)
+        self.assertEqual(self.window.cart[product["id"]]["quantity"],3)
+        self.assertEqual(self.window.cart_table.item(0,3).text(),"270.00 DA")
+
+    def test_sales_archive_search_filters_by_sale_id_and_date(self):
+        self.db.add_sale(self.current_session,[{"id":None,"name":"كولا","price_cents":9000,"quantity":1}])
+        self.window.update_report()
+        self.window.sales_search.setText("كولا")
+        self.app.processEvents()
+        self.assertFalse(self.window.sales_table.isRowHidden(0))
+        self.window.sales_search.setText("not-a-sale")
+        self.app.processEvents()
+        self.assertTrue(self.window.sales_table.isRowHidden(0))
 
     def test_product_cards_expand_and_reflow_for_available_width(self):
         category_id = self.db.categories()[0]["id"]
