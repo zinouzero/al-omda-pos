@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QTableWidget, QLabel
+from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton
 
 from app.database import Database
 from app.branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image
@@ -178,7 +178,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(self.window.detect_receipt_paper_width(PrinterInfo()), 80)
 
     def test_settings_are_split_into_focused_tabs(self):
-        tabs=self.window.pages["settings"].findChild(__import__("PySide6").QtWidgets.QTabWidget)
+        tabs=self.window.pages["settings"].findChild(QTabWidget)
         self.assertIsNotNone(tabs)
         self.assertEqual(tabs.count(),5)
         self.assertEqual(
@@ -207,7 +207,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(dialog.result(),dialog.Accepted)
 
     def test_pos_cart_controls_have_accessible_tooltips(self):
-        buttons=self.window.pages["pos"].findChildren(__import__("PySide6").QtWidgets.QPushButton)
+        buttons=self.window.pages["pos"].findChildren(QPushButton)
         tooltips=[button.toolTip() for button in buttons]
         self.assertIn("زيادة الكمية المحددة",tooltips)
         self.assertIn("إنقاص الكمية المحددة",tooltips)
