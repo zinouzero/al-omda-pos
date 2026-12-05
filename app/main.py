@@ -418,14 +418,20 @@ class MainWindow(QMainWindow):
         self.exp_amount=QSpinBox(); self.exp_amount.setRange(1,100000000)
         expense_amount_row=QHBoxLayout(); expense_amount_row.addWidget(self.exp_amount); expense_amount_row.addWidget(QLabel("DA")); expense_amount_row.addStretch()
         self.exp_note=QLineEdit()
-        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat); fl.addRow(self.tr("المبلغ","Amount"),expense_amount_row); fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
-        add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.clicked.connect(self.add_expense); fl.addRow(add)
+        self.exp_amount.setAlignment(Qt.AlignCenter)
+        self.exp_note.setPlaceholderText(self.tr("ملاحظة اختيارية عن المصروف","Optional expense note"))
+        self.exp_note.setClearButtonEnabled(True)
+        fl.setContentsMargins(18,16,18,16); fl.setHorizontalSpacing(14); fl.setVerticalSpacing(12)
+        fl.addRow(self.tr("نوع المصروف","Expense category"),self.exp_cat)
+        fl.addRow(self.tr("المبلغ","Amount"),expense_amount_row)
+        fl.addRow(self.tr("ملاحظة","Note"),self.exp_note)
+        add=QPushButton(self.tr("تسجيل المصروف","Record expense")); add.setObjectName("primary"); add.setMinimumHeight(46); add.clicked.connect(self.add_expense); fl.addRow(add)
         l.addWidget(form)
         l.addWidget(QLabel(self.tr("سجل المصاريف","Expense history")))
         self.expenses_table=QTableWidget(0,5)
-        self.expenses_table.setHorizontalHeaderLabels(["ID",self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
-        self.expenses_table.horizontalHeader().setStretchLastSection(True); self.expenses_table.verticalHeader().setVisible(False); self.expenses_table.setCornerButtonEnabled(False)
-        self.expenses_table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.expenses_table.setHorizontalHeaderLabels([self.tr("رقم","ID"),self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
+        self.configure_readonly_table(self.expenses_table)
+        self.expenses_table.setColumnWidth(0,70)
         l.addWidget(self.expenses_table,1)
         self.refresh_expenses()
         return page
@@ -524,26 +530,180 @@ class MainWindow(QMainWindow):
         else:
             table.setSelectionMode(QTableWidget.NoSelection)
     def build_settings(self):
-        page=QWidget(); l=QVBoxLayout(page); l.addWidget(self.title(self.tr("الإعدادات","Settings")))
-        tabs=QTabWidget(); tabs.setDocumentMode(True); tabs.setTabPosition(QTabWidget.North); tabs.setMovable(False); l.addWidget(tabs)
-        products=QWidget(); pl=QVBoxLayout(products)
-        actions=QHBoxLayout(); add=QPushButton(self.tr("إضافة منتج","Add product")); add.clicked.connect(self.add_product); edit=QPushButton(self.tr("تعديل","Edit")); edit.clicked.connect(self.edit_product); disable=QPushButton(self.tr("تعطيل","Disable")); disable.clicked.connect(self.disable_product)
-        for b in (add,edit,disable):actions.addWidget(b)
-        pl.addLayout(actions); self.product_table=QTableWidget(0,3); self.product_table.setHorizontalHeaderLabels(["ID","اسم المنتج","السعر"]); self.product_table.horizontalHeader().setStretchLastSection(True); self.product_table.verticalHeader().setVisible(False); self.product_table.setCornerButtonEnabled(False); self.product_table.setEditTriggers(QTableWidget.NoEditTriggers); self.product_table.setSelectionBehavior(QTableWidget.SelectRows); pl.addWidget(self.product_table)
-        catrow=QHBoxLayout(); self.new_cat_ar=QLineEdit(); self.new_cat_ar.setPlaceholderText("اسم الصنف"); cb=QPushButton(self.tr("إضافة صنف","Add category")); cb.clicked.connect(self.add_category)
-        catrow.addWidget(self.new_cat_ar);catrow.addWidget(cb);pl.addLayout(catrow)
-        cat_actions=QHBoxLayout()
-        edit_cat=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"));edit_cat.clicked.connect(self.edit_category)
-        disable_cat=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"));disable_cat.clicked.connect(self.disable_category)
-        cat_actions.addWidget(edit_cat);cat_actions.addWidget(disable_cat);pl.addLayout(cat_actions)
-        self.category_table=QTableWidget(0,2);self.category_table.setHorizontalHeaderLabels(["ID","اسم الصنف"]);self.category_table.horizontalHeader().setStretchLastSection(True);self.category_table.verticalHeader().setVisible(False);self.category_table.setCornerButtonEnabled(False);self.category_table.setEditTriggers(QTableWidget.NoEditTriggers);self.category_table.setSelectionBehavior(QTableWidget.SelectRows);pl.addWidget(self.category_table)
-        tabs.addTab(products,self.tr("المنتجات","Products"))
-        general=QWidget(); gl=QVBoxLayout(general)
-        language=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"));language.clicked.connect(self.toggle_language);gl.addWidget(language)
-        accent=QPushButton(self.tr("تغيير اللون الرئيسي","Change accent color"));accent.clicked.connect(self.choose_accent_color);gl.addWidget(accent)
-        pin=QPushButton(self.tr("تغيير الرقم السري","Change cashier PIN"));pin.clicked.connect(self.change_pin);gl.addWidget(pin)
-        backup=QPushButton(self.tr("إنشاء نسخة احتياطية","Create backup"));backup.clicked.connect(self.backup);restore=QPushButton(self.tr("استرجاع نسخة احتياطية","Restore backup"));restore.clicked.connect(self.restore)
-        gl.addWidget(backup);gl.addWidget(restore);gl.addStretch();tabs.addTab(general,self.tr("عام","General"))
+        page=QWidget()
+        root=QVBoxLayout(page)
+        root.setSpacing(12)
+        root.addWidget(self.title(self.tr("الإعدادات","Settings")))
+        tabs=QTabWidget()
+        tabs.setDocumentMode(True)
+        tabs.setTabPosition(QTabWidget.North)
+        tabs.setMovable(False)
+        root.addWidget(tabs,1)
+
+        # Products
+        products_page=QWidget()
+        products_layout=QVBoxLayout(products_page)
+        products_layout.setSpacing(12)
+        products_layout.addWidget(QLabel(self.tr(
+            "إدارة قائمة المنتجات والأسعار والصور",
+            "Manage products, prices and images"
+        )))
+        product_actions=QHBoxLayout()
+        add_product=QPushButton(self.tr("إضافة منتج","Add product"))
+        add_product.setObjectName("primary")
+        add_product.clicked.connect(self.add_product)
+        edit_product=QPushButton(self.tr("تعديل المحدد","Edit selected"))
+        edit_product.clicked.connect(self.edit_product)
+        disable_product=QPushButton(self.tr("تعطيل المحدد","Disable selected"))
+        disable_product.clicked.connect(self.disable_product)
+        for button in (add_product,edit_product,disable_product):
+            button.setMinimumHeight(42)
+            product_actions.addWidget(button)
+        products_layout.addLayout(product_actions)
+        self.product_table=QTableWidget(0,3)
+        self.product_table.setHorizontalHeaderLabels([
+            self.tr("رقم","ID"),self.tr("اسم المنتج","Product name"),self.tr("السعر","Price")
+        ])
+        self.configure_readonly_table(self.product_table,select_rows=True)
+        self.product_table.setColumnWidth(0,72)
+        self.product_table.setColumnWidth(2,140)
+        products_layout.addWidget(self.product_table,1)
+        tabs.addTab(products_page,self.tr("المنتجات","Products"))
+
+        # Categories
+        categories_page=QWidget()
+        categories_layout=QVBoxLayout(categories_page)
+        categories_layout.setSpacing(12)
+        categories_layout.addWidget(QLabel(self.tr(
+            "نظّم المنتجات داخل أصناف واضحة تظهر في شاشة البيع",
+            "Organize products into clear categories shown on the POS"
+        )))
+        add_category_card=self.card()
+        category_form=QHBoxLayout(add_category_card)
+        self.new_cat_ar=QLineEdit()
+        self.new_cat_ar.setPlaceholderText(self.tr("اسم الصنف","Category name"))
+        self.new_cat_ar.setClearButtonEnabled(True)
+        self.new_cat_ar.returnPressed.connect(self.add_category)
+        add_category=QPushButton(self.tr("إضافة صنف","Add category"))
+        add_category.setObjectName("primary")
+        add_category.clicked.connect(self.add_category)
+        category_form.addWidget(self.new_cat_ar,1)
+        category_form.addWidget(add_category)
+        categories_layout.addWidget(add_category_card)
+        category_actions=QHBoxLayout()
+        edit_category=QPushButton(self.tr("تعديل الصنف المحدد","Edit selected category"))
+        edit_category.clicked.connect(self.edit_category)
+        disable_category=QPushButton(self.tr("تعطيل الصنف المحدد","Disable selected category"))
+        disable_category.clicked.connect(self.disable_category)
+        category_actions.addWidget(edit_category)
+        category_actions.addWidget(disable_category)
+        categories_layout.addLayout(category_actions)
+        self.category_table=QTableWidget(0,2)
+        self.category_table.setHorizontalHeaderLabels([
+            self.tr("رقم","ID"),self.tr("اسم الصنف","Category name")
+        ])
+        self.configure_readonly_table(self.category_table,select_rows=True)
+        self.category_table.setColumnWidth(0,80)
+        categories_layout.addWidget(self.category_table,1)
+        tabs.addTab(categories_page,self.tr("الأصناف","Categories"))
+
+        # Appearance
+        appearance_page=QWidget()
+        appearance_layout=QVBoxLayout(appearance_page)
+        appearance_layout.setSpacing(14)
+        appearance_card=self.card()
+        appearance_card_layout=QVBoxLayout(appearance_card)
+        appearance_card_layout.setContentsMargins(18,16,18,16)
+        appearance_card_layout.addWidget(QLabel(self.tr("اللون الرئيسي للبرنامج","Application accent color")))
+        appearance_description=QLabel(self.tr(
+            "يتغير لون الأزرار والعناصر النشطة فور اختيار لون جديد.",
+            "Buttons and active controls update immediately when you choose a new color."
+        ))
+        appearance_description.setObjectName("settingsHint")
+        appearance_description.setWordWrap(True)
+        appearance_card_layout.addWidget(appearance_description)
+        accent_row=QHBoxLayout()
+        self.accent_swatch=QLabel()
+        self.accent_swatch.setFixedSize(46,34)
+        self.accent_swatch.setObjectName("accentSwatch")
+        self.refresh_accent_swatch()
+        accent_button=QPushButton(self.tr("اختيار اللون","Choose color"))
+        accent_button.clicked.connect(self.choose_accent_color)
+        accent_row.addWidget(self.accent_swatch)
+        accent_row.addWidget(accent_button)
+        accent_row.addStretch(1)
+        appearance_card_layout.addLayout(accent_row)
+        appearance_layout.addWidget(appearance_card)
+        appearance_layout.addStretch(1)
+        tabs.addTab(appearance_page,self.tr("المظهر والألوان","Appearance"))
+
+        # Language
+        language_page=QWidget()
+        language_layout=QVBoxLayout(language_page)
+        language_card=self.card()
+        language_card_layout=QVBoxLayout(language_card)
+        language_card_layout.setContentsMargins(18,16,18,16)
+        language_card_layout.addWidget(QLabel(self.tr("لغة واجهة البرنامج","Application language")))
+        language_note=QLabel(self.tr(
+            "يمكن التبديل بين العربية والإنجليزية. ستُحفظ اللغة ويُعاد ترتيب الواجهة بالاتجاه المناسب.",
+            "Switch between Arabic and English. The language is saved and the interface direction is updated."
+        ))
+        language_note.setObjectName("settingsHint")
+        language_note.setWordWrap(True)
+        language_card_layout.addWidget(language_note)
+        language_button=QPushButton(self.tr("التبديل إلى الإنجليزية","Switch to Arabic"))
+        language_button.setObjectName("primary")
+        language_button.setMinimumHeight(46)
+        language_button.clicked.connect(self.toggle_language)
+        language_card_layout.addWidget(language_button)
+        language_layout.addWidget(language_card)
+        language_layout.addStretch(1)
+        tabs.addTab(language_page,self.tr("اللغة","Language"))
+
+        # Backup and security
+        backup_page=QWidget()
+        backup_layout=QVBoxLayout(backup_page)
+        backup_layout.setSpacing(12)
+        security_card=self.card()
+        security_layout=QVBoxLayout(security_card)
+        security_layout.setContentsMargins(18,16,18,16)
+        security_layout.addWidget(QLabel(self.tr("حماية دخول الكاشير","Cashier access protection")))
+        pin_button=QPushButton(self.tr("تغيير الرقم السري","Change cashier PIN"))
+        pin_button.clicked.connect(self.change_pin)
+        security_layout.addWidget(pin_button)
+        backup_layout.addWidget(security_card)
+
+        backup_card=self.card()
+        backup_card_layout=QVBoxLayout(backup_card)
+        backup_card_layout.setContentsMargins(18,16,18,16)
+        backup_card_layout.addWidget(QLabel(self.tr("النسخ الاحتياطي واسترجاع البيانات","Backup and restore")))
+        backup_note=QLabel(self.tr(
+            "تتضمن النسخة قاعدة البيانات وصور المنتجات والشعار. احتفظ بنسخة خارج جهاز الكاشير.",
+            "The backup includes the database, product images and logo. Keep a copy away from the cashier PC."
+        ))
+        backup_note.setObjectName("settingsHint")
+        backup_note.setWordWrap(True)
+        backup_card_layout.addWidget(backup_note)
+        backup_actions=QHBoxLayout()
+        backup_button=QPushButton(self.tr("إنشاء نسخة احتياطية","Create backup"))
+        backup_button.setObjectName("primary")
+        backup_button.clicked.connect(self.backup)
+        restore_button=QPushButton(self.tr("استرجاع نسخة","Restore backup"))
+        restore_button.clicked.connect(self.restore)
+        backup_actions.addWidget(backup_button)
+        backup_actions.addWidget(restore_button)
+        backup_card_layout.addLayout(backup_actions)
+        integrity_row=QHBoxLayout()
+        self.integrity_label=QLabel(self.tr("سلامة قاعدة البيانات: لم يتم الفحص بعد","Database integrity: not checked yet"))
+        self.integrity_label.setObjectName("settingsHint")
+        integrity_button=QPushButton(self.tr("فحص السلامة","Check integrity"))
+        integrity_button.clicked.connect(self.check_database_integrity)
+        integrity_row.addWidget(self.integrity_label,1)
+        integrity_row.addWidget(integrity_button)
+        backup_card_layout.addLayout(integrity_row)
+        backup_layout.addWidget(backup_card)
+        backup_layout.addStretch(1)
+        tabs.addTab(backup_page,self.tr("النسخ والحماية","Backup & security"))
         return page
 
     def apply_language_direction(self):
@@ -694,7 +854,16 @@ class MainWindow(QMainWindow):
     def remove_item(self):
         k=self.selected_cart_item()
         if k:del self.cart[k];self.refresh_cart()
-    def clear_cart(self):self.cart.clear();self.refresh_cart()
+    def clear_cart(self):
+        if not self.cart:return
+        answer=QMessageBox.question(
+            self,self.tr("إفراغ الطلب","Clear order"),
+            self.tr("هل تريد حذف جميع المنتجات من الطلب الحالي؟","Remove all items from the current order?"),
+            QMessageBox.Yes|QMessageBox.No
+        )
+        if answer!=QMessageBox.Yes:return
+        self.cart.clear()
+        self.refresh_cart()
     def confirm_sale(self):
         session=self.db.current_session()
         if not session:
@@ -1113,7 +1282,10 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         rows=self.db.products();self.product_table.setRowCount(len(rows))
         for i,p in enumerate(rows):
             vals=[str(p["id"]),p["name_ar"],money(p["price_cents"])]
-            for j,v in enumerate(vals):self.product_table.setItem(i,j,QTableWidgetItem(v))
+            for j,v in enumerate(vals):
+                item=QTableWidgetItem(v)
+                if j in (0,2): item.setTextAlignment(Qt.AlignCenter)
+                self.product_table.setItem(i,j,item)
     def add_product(self):
         dialog=ProductDialog(self.db,rtl=self.rtl)
         if dialog.exec()!=QDialog.Accepted:return
@@ -1162,7 +1334,9 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         rows=self.db.categories();self.category_table.setRowCount(len(rows))
         for i,c in enumerate(rows):
             for j,value in enumerate((str(c["id"]),c["name_ar"])):
-                self.category_table.setItem(i,j,QTableWidgetItem(value))
+                item=QTableWidgetItem(value)
+                if j==0:item.setTextAlignment(Qt.AlignCenter)
+                self.category_table.setItem(i,j,item)
 
     def add_category(self):
         name=self.new_cat_ar.text().strip()
@@ -1208,6 +1382,25 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         except Exception as exc:
             QMessageBox.critical(self,self.tr("تعذر تعطيل الصنف","Could not disable category"),str(exc))
 
+    def refresh_accent_swatch(self):
+        if not hasattr(self,"accent_swatch"):return
+        color=self.db.setting("accent_color",ORANGE)
+        self.accent_swatch.setStyleSheet(
+            f"background:{color};border:1px solid #AAB0BA;border-radius:7px;"
+        )
+
+    def check_database_integrity(self):
+        try:
+            result=self.db.integrity_check()
+            if result=="ok":
+                self.integrity_label.setText(self.tr("سلامة قاعدة البيانات: سليمة","Database integrity: OK"))
+                self.notify(self.tr("فحص قاعدة البيانات ناجح","Database integrity check passed"))
+            else:
+                self.integrity_label.setText(self.tr(f"نتيجة الفحص: {result}",f"Integrity check: {result}"))
+                QMessageBox.warning(self,self.tr("تنبيه سلامة البيانات","Database integrity warning"),str(result))
+        except Exception as exc:
+            QMessageBox.critical(self,self.tr("فشل فحص قاعدة البيانات","Database check failed"),str(exc))
+
     def choose_accent_color(self):
         global ORANGE
         previous=self.db.setting("accent_color",ORANGE)
@@ -1219,6 +1412,7 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         app=QApplication.instance()
         if app:
             app.setStyleSheet(app.styleSheet().replace(previous,ORANGE))
+        self.refresh_accent_swatch()
 
     def change_pin(self):
         old,ok=QInputDialog.getText(self,self.tr("تغيير الرقم السري","Change PIN"),self.tr("الرقم السري الحالي","Current PIN"),QLineEdit.Password)
@@ -1298,6 +1492,13 @@ def main():
     QLabel#emptyProducts{{background:{PANEL};border:1px dashed #505866;border-radius:14px;color:#BBC2CC;font-size:17px;font-weight:700;padding:28px;}}
     QTextBrowser#receiptPreview{{background:#FFFFFF;color:#171717;border:1px solid #B9BEC7;border-radius:4px;padding:12px;}}
     QLabel#receiptPreviewNote{{font-size:12px;color:#ADB4BE;padding:2px 4px;}}
+    QFrame#receiptPreviewHeader{{background:#292D35;border:1px solid #454D58;border-radius:10px;}}
+    QLabel#receiptPreviewTitle{{font-size:18px;font-weight:800;}}
+    QLabel#settingsHint{{color:#ADB4BE;font-size:13px;padding:3px;}}
+    QLabel#accentSwatch{{border-radius:7px;}}
+    QTableWidget::item:selected:active{{background:#46566B;color:#FFFFFF;}}
+    QTableWidget::item:selected:!active{{background:#394554;color:#FFFFFF;}}
+    QPushButton:disabled{{background:#292D35;color:#80858D;border:1px solid #383D45;}}
     QLabel#pageTitle{{font-size:24px;font-weight:700;padding:8px 2px 14px 2px;}}
     QLabel#total{{font-size:28px;font-weight:800;color:{ORANGE};padding:12px;}}
     QLabel#report{{background:{PANEL};padding:22px;border-radius:10px;font-size:16px;}}
