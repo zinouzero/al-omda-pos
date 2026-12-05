@@ -1368,6 +1368,7 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
                     cell.setTextAlignment(Qt.AlignCenter)
                     cell.setForeground(QColor("#39B879" if sale["status"]=="completed" else "#E45B61"))
                 self.sales_table.setItem(i,j,cell)
+        self.filter_sales_archive()
 
     def filter_sales_archive(self):
         if not hasattr(self,"sales_table") or not hasattr(self,"sales_search"):
