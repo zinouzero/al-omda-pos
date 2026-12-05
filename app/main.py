@@ -534,7 +534,12 @@ class MainWindow(QMainWindow):
         self.report_tabs.addTab(sessions_page,self.tr("جلسات الصندوق","Cash sessions"))
 
         sales_page=QWidget(); sales_layout=QVBoxLayout(sales_page)
-        sales_layout.addWidget(QLabel(self.tr("أرشيف عمليات البيع؛ اختر عملية لعرض تفاصيلها","Sales archive; select a sale to view its details")))
+        sales_layout.addWidget(QLabel(self.tr("أرشيف عمليات البيع؛ ابحث برقم العملية أو التاريخ أو الحالة","Sales archive; search by sale number, date or status")))
+        self.sales_search=QLineEdit()
+        self.sales_search.setPlaceholderText(self.tr("بحث في الأرشيف... مثال: 125 أو 05/12/2026","Search archive... e.g. 125 or 05/12/2026"))
+        self.sales_search.setClearButtonEnabled(True)
+        self.sales_search.textChanged.connect(self.filter_sales_archive)
+        sales_layout.addWidget(self.sales_search)
         self.sales_table=QTableWidget(0,4); self.sales_table.setHorizontalHeaderLabels([self.tr("رقم العملية","Sale ID"),self.tr("التاريخ والوقت","Date & time"),self.tr("المبلغ","Amount"),self.tr("الحالة","Status")])
         self.configure_readonly_table(self.sales_table,select_rows=True); sales_layout.addWidget(self.sales_table,1)
         actions=QHBoxLayout()
@@ -1363,6 +1368,15 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
                     cell.setTextAlignment(Qt.AlignCenter)
                     cell.setForeground(QColor("#39B879" if sale["status"]=="completed" else "#E45B61"))
                 self.sales_table.setItem(i,j,cell)
+
+    def filter_sales_archive(self):
+        if not hasattr(self,"sales_table") or not hasattr(self,"sales_search"):
+            return
+        query=self.sales_search.text().strip().casefold()
+        for row in range(self.sales_table.rowCount()):
+            values=[self.sales_table.item(row,col).text() if self.sales_table.item(row,col) else ""
+                    for col in range(self.sales_table.columnCount())]
+            self.sales_table.setRowHidden(row,bool(query) and query not in " ".join(values).casefold())
 
     def show_sale_details(self):
         row=self.sales_table.currentRow()
