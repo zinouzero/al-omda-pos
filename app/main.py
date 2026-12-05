@@ -422,7 +422,7 @@ class MainWindow(QMainWindow):
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
         cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
-        self.cart_table=QTableWidget(0,3); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.verticalHeader().setVisible(False); self.cart_table.setCornerButtonEnabled(False); cl.addWidget(self.cart_table,1)
+        self.cart_table=QTableWidget(0,4); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("سعر الوحدة","Unit price"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.setSelectionMode(QTableWidget.SingleSelection); self.cart_table.setEditTriggers(QTableWidget.NoEditTriggers); self.cart_table.verticalHeader().setVisible(False); self.cart_table.setCornerButtonEnabled(False); cl.addWidget(self.cart_table,1); self.cart_table.cellDoubleClicked.connect(self.edit_cart_quantity)
         controls=QHBoxLayout()
         for label,tooltip,fn in [
             ("−",self.tr("إنقاص الكمية المحددة","Decrease selected quantity"),self.decrease_item),
@@ -911,14 +911,19 @@ class MainWindow(QMainWindow):
             self.search_empty_label.setText(self.tr("ما لقيناش منتج مطابق في كامل القائمة","No matching product found"))
             self.products_grid.addWidget(self.search_empty_label,0,0,1,4)
             self.search_empty_label.show()
-        self.relayout_product_cards()
+        else:
+            self.relayout_product_cards()
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if hasattr(self,"product_cards"):
             QTimer.singleShot(0,self.relayout_product_cards)
 
-    def select_category(self,cid):self.category_id=cid;self.refresh_products()
+    def select_category(self,cid):
+        self.category_id=cid
+        if hasattr(self,"product_search") and self.product_search.text():
+            self.product_search.clear()
+        self.refresh_products()
     def add_to_cart(self,p):
         if not self.db.current_session():self.opening_session_dialog()
         if not self.db.current_session():return
@@ -929,7 +934,7 @@ class MainWindow(QMainWindow):
         self.cart_table.setRowCount(len(self.cart));total=0
         for r,x in enumerate(self.cart.values()):
             line=x["price_cents"]*x["quantity"];total+=line
-            for c,v in enumerate([x["name"],str(x["quantity"]),money(line)]):self.cart_table.setItem(r,c,QTableWidgetItem(v))
+            for c,v in enumerate([x["name"],str(x["quantity"]),money(x["price_cents"]),money(line)]):self.cart_table.setItem(r,c,QTableWidgetItem(v))
         self.total_label.setText(money(total))
         self.checkout.setEnabled(bool(self.cart) and self.db.current_session() is not None)
         self.clear_cart_button.setEnabled(bool(self.cart))
@@ -944,6 +949,19 @@ class MainWindow(QMainWindow):
         r=self.cart_table.currentRow()
         if r<0 or r>=len(self.cart):return None
         return list(self.cart.keys())[r]
+    def edit_cart_quantity(self,row,column):
+        if column!=1 or row<0 or row>=len(self.cart):
+            return
+        product_id=list(self.cart.keys())[row]
+        current=self.cart[product_id]["quantity"]
+        quantity,ok=QInputDialog.getInt(
+            self,self.tr("تعديل الكمية","Edit quantity"),
+            self.tr("الكمية المطلوبة","New quantity"),current,1,9999,1
+        )
+        if ok:
+            self.cart[product_id]["quantity"]=quantity
+            self.refresh_cart()
+
     def increase_item(self):
         k=self.selected_cart_item()
         if k:self.cart[k]["quantity"]+=1;self.refresh_cart()
