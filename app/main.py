@@ -497,8 +497,13 @@ class MainWindow(QMainWindow):
 
         sessions_page=QWidget(); sessions_layout=QVBoxLayout(sessions_page)
         sessions_layout.addWidget(QLabel(self.tr("سجل جلسات فتح وإغلاق الصندوق","Cash session opening and closing history")))
-        self.sessions_table=QTableWidget(0,9)
-        self.sessions_table.setHorizontalHeaderLabels([self.tr("رقم","ID"),self.tr("تاريخ الفتح","Opened at"),self.tr("الحالة","Status"),self.tr("المبلغ الافتتاحي","Opening cash"),self.tr("المبيعات","Sales"),self.tr("المصاريف","Expenses"),self.tr("المتوقع","Expected"),self.tr("المعدود","Counted"),self.tr("الفارق","Variance")])
+        self.sessions_table=QTableWidget(0,10)
+        self.sessions_table.setHorizontalHeaderLabels([
+            self.tr("رقم","ID"),self.tr("تاريخ الفتح","Opened at"),self.tr("تاريخ الإغلاق","Closed at"),
+            self.tr("الحالة","Status"),self.tr("المبلغ الافتتاحي","Opening cash"),self.tr("المبيعات","Sales"),
+            self.tr("المصاريف","Expenses"),self.tr("المتوقع","Expected"),
+            self.tr("المعدود","Counted"),self.tr("الفارق","Variance")
+        ])
         self.configure_readonly_table(self.sessions_table); sessions_layout.addWidget(self.sessions_table,1)
         self.report_tabs.addTab(sessions_page,self.tr("جلسات الصندوق","Cash sessions"))
 
@@ -1224,18 +1229,32 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
             if session["status"]=="open": expected=self.db.session_totals(session["id"])["expected"]
             values=(
                 str(session["id"]),display_timestamp(session["opened_at"]),
+                display_timestamp(session["closed_at"]) if session["closed_at"] else "—",
                 self.tr("مفتوحة","Open") if session["status"]=="open" else self.tr("مغلقة","Closed"),
                 money(session["opening_cash_cents"]),money(session["sales_total"]),money(session["expense_total"]),
                 money(expected or 0),money(session["counted_cash_cents"]) if session["counted_cash_cents"] is not None else "—",
                 money(session["variance_cents"]) if session["variance_cents"] is not None else "—"
             )
-            for j,value in enumerate(values): self.sessions_table.setItem(i,j,QTableWidgetItem(value))
+            for j,value in enumerate(values):
+                cell=QTableWidgetItem(value)
+                if j==3:
+                    cell.setTextAlignment(Qt.AlignCenter)
+                    cell.setForeground(QColor("#39B879" if session["status"]=="open" else "#ADB4BE"))
+                elif j in (0,4,5,6,7,8,9):
+                    cell.setTextAlignment(Qt.AlignCenter)
+                self.sessions_table.setItem(i,j,cell)
 
         sales=self.db.recent_sales(200); self.sales_table.setRowCount(len(sales))
         for i,sale in enumerate(sales):
             status=self.tr("مكتملة","Completed") if sale["status"]=="completed" else self.tr("ملغاة","Voided")
             values=(str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),status)
-            for j,value in enumerate(values): self.sales_table.setItem(i,j,QTableWidgetItem(value))
+            for j,value in enumerate(values):
+                cell=QTableWidgetItem(value)
+                if j in (0,2): cell.setTextAlignment(Qt.AlignCenter)
+                if j==3:
+                    cell.setTextAlignment(Qt.AlignCenter)
+                    cell.setForeground(QColor("#39B879" if sale["status"]=="completed" else "#E45B61"))
+                self.sales_table.setItem(i,j,cell)
 
     def show_sale_details(self):
         row=self.sales_table.currentRow()
