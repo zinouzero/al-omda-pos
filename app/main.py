@@ -4,7 +4,7 @@ import ctypes
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer, QSize, QSizeF, QMarginsF, QUrl, QObject, QEvent
+from PySide6.QtCore import Qt, QTimer, QSize, QSizeF, QMarginsF, QUrl, QObject, QEvent, QDate
 from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor, QPainter, QPen, QPixmap, QPageSize, QPageLayout
 from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 import html
@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
     QLabel, QPushButton, QFrame, QStackedWidget, QLineEdit, QDialog, QDialogButtonBox,
     QSpinBox, QComboBox, QMessageBox, QInputDialog, QFileDialog, QScrollArea,
-    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy, QTextBrowser
+    QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy, QTextBrowser, QDateEdit, QTextEdit
 )
 from .database import Database
 from .branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image, brand_logo_pixmap
@@ -241,8 +241,8 @@ class ReceiptPreviewDialog(QDialog):
         tr=lambda ar,en: ar if rtl else en
         self.setWindowTitle(tr("معاينة الوصل","Receipt preview"))
         self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
-        self.resize(650,760)
-        self.setMinimumSize(500,560)
+        self.resize(560,720)
+        self.setMinimumSize(430,500)
 
         root=QVBoxLayout(self)
         root.setContentsMargins(18,16,18,16)
@@ -280,7 +280,7 @@ class ReceiptPreviewDialog(QDialog):
         self.preview_scroll=QScrollArea()
         self.preview_scroll.setWidgetResizable(True)
         self.preview_scroll.setAlignment(Qt.AlignHCenter|Qt.AlignTop)
-        self.preview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.preview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.preview_host=QWidget()
         self.preview_layout=QHBoxLayout(self.preview_host)
         self.preview_layout.setContentsMargins(8,8,8,8)
@@ -289,6 +289,9 @@ class ReceiptPreviewDialog(QDialog):
         self.preview.setObjectName("receiptPreview")
         self.preview.setOpenExternalLinks(False)
         self.preview.setReadOnly(True)
+        self.preview.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.preview.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.preview.setLineWrapMode(QTextEdit.WidgetWidth)
         self.preview.setFrameShape(QFrame.NoFrame)
         self.preview.document().setDocumentMargin(8)
         if logo_image is not None:
@@ -422,7 +425,7 @@ class MainWindow(QMainWindow):
         row.addWidget(left,3)
         cartpanel=self.card(); cartpanel.setMinimumWidth(310); cartpanel.setMaximumWidth(390); cl=QVBoxLayout(cartpanel)
         cl.addWidget(self.title(self.tr("الطلب الحالي","Current order")))
-        self.cart_table=QTableWidget(0,4); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("سعر الوحدة","Unit price"),self.tr("المجموع","Total")]); self.cart_table.horizontalHeader().setStretchLastSection(True); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.setSelectionMode(QTableWidget.SingleSelection); self.cart_table.setEditTriggers(QTableWidget.NoEditTriggers); self.cart_table.verticalHeader().setVisible(False); self.cart_table.setCornerButtonEnabled(False); cl.addWidget(self.cart_table,1); self.cart_table.cellDoubleClicked.connect(self.edit_cart_quantity)
+        self.cart_table=QTableWidget(0,4); self.cart_table.setHorizontalHeaderLabels([self.tr("المنتج","Product"),self.tr("الكمية","Qty"),self.tr("سعر الوحدة","Unit price"),self.tr("المجموع","Total")]); cart_header=self.cart_table.horizontalHeader(); cart_header.setSectionResizeMode(0,QHeaderView.Stretch); cart_header.setSectionResizeMode(1,QHeaderView.Fixed); cart_header.setSectionResizeMode(2,QHeaderView.Fixed); cart_header.setSectionResizeMode(3,QHeaderView.Fixed); self.cart_table.setColumnWidth(1,48); self.cart_table.setColumnWidth(2,92); self.cart_table.setColumnWidth(3,92); self.cart_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.cart_table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded); self.cart_table.setWordWrap(True); self.cart_table.setTextElideMode(Qt.ElideNone); self.cart_table.setSelectionBehavior(QTableWidget.SelectRows); self.cart_table.setSelectionMode(QTableWidget.SingleSelection); self.cart_table.setEditTriggers(QTableWidget.NoEditTriggers); self.cart_table.verticalHeader().setVisible(False); self.cart_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.cart_table.setCornerButtonEnabled(False); cl.addWidget(self.cart_table,1); self.cart_table.cellDoubleClicked.connect(self.edit_cart_quantity)
         controls=QHBoxLayout()
         for label,tooltip,fn in [
             ("−",self.tr("إنقاص الكمية المحددة","Decrease selected quantity"),self.decrease_item),
@@ -1022,7 +1025,7 @@ class MainWindow(QMainWindow):
         narrow=int(paper_width)==58
         direction="rtl" if self.rtl else "ltr"
         content_width=202 if narrow else 286
-        font_size=9 if narrow else 10
+        font_size=8.5 if narrow else 9.5
         receipt_id=html.escape(str(sale["id"]))
         try:
             stamp=datetime.fromisoformat(str(sale["created_at"]))
@@ -1089,7 +1092,7 @@ class MainWindow(QMainWindow):
 <html dir="{direction}">
 <head><meta charset="utf-8"><style>
 body{{width:{content_width-12}px;margin:0 auto;padding:5px 6px;background:#fff;color:#111;
-font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;}}
+font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.32;overflow-wrap:anywhere;}}
 *{{color:#111;}}
 .header{{text-align:center;padding:2px 0 9px;border-bottom:1px dashed #555;}}
 .logo{{width:{112 if narrow else 142}px;height:auto;max-height:62px;object-fit:contain;}}
@@ -1100,25 +1103,25 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
 .meta .meta-label{{text-align:right;color:#555;}}
 .meta .meta-value{{text-align:left;direction:ltr;white-space:nowrap;font-weight:700;}}
 .voided{{margin:8px 0;padding:6px;border:1.5px solid #333;text-align:center;font-size:12pt;font-weight:900;}}
-.items{{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:9px;}}
+.items{{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;margin-top:9px;}}
 .items th{{font-size:{7.5 if narrow else 8.5}pt;font-weight:800;padding:6px 2px;border-bottom:1.5px solid #222;text-align:center;}}
-.items td{{padding:7px 2px;border-bottom:1px dotted #aaa;vertical-align:middle;overflow-wrap:anywhere;}}
+.items td{{padding:5px 2px;border-bottom:1px dotted #aaa;vertical-align:middle;overflow-wrap:anywhere;word-break:normal;}}
 .items .product-heading{{text-align:right;}}
 .items .product-name{{font-weight:700;text-align:right;}}
 .items .qty{{text-align:center;direction:ltr;white-space:nowrap;}}
-.items .numeric{{text-align:center;white-space:nowrap;}}
+.items .numeric{{text-align:center;white-space:normal;font-size:{7.2 if narrow else 8.2}pt;}}
 .items .line-total{{font-weight:800;}}
 .narrow-item td{{padding:6px 1px 7px;border-bottom:1px dotted #999;}}
 .narrow-detail{{width:100%;border-collapse:collapse;margin-top:3px;}}
 .narrow-detail td{{padding:1px 0;border:0;font-size:8pt;}}
 .narrow-detail .quantity-unit{{text-align:right;white-space:nowrap;}}
 .narrow-detail .line-total{{text-align:left;direction:ltr;white-space:nowrap;font-size:8.5pt;}}
-.money{{direction:ltr;unicode-bidi:isolate;white-space:nowrap;font-weight:inherit;}} .currency{{unicode-bidi:isolate;}}
+.money{{direction:ltr;unicode-bidi:embed;white-space:nowrap;font-weight:inherit;display:inline-block;}} .currency{{unicode-bidi:isolate;font-size:0.9em;}}
 .totals{{width:100%;border-collapse:collapse;margin-top:10px;border-top:1px dashed #555;}}
 .totals td{{padding:4px 1px;vertical-align:middle;}}
 .totals .label{{text-align:right;color:#333;}}
-.totals .value{{text-align:left;direction:ltr;white-space:nowrap;font-weight:700;}}
-.totals .final td{{border-top:1.8px solid #222;padding-top:9px;font-size:{12 if narrow else 14}pt;font-weight:900;}}
+.totals .value{{text-align:left;direction:ltr;white-space:nowrap;font-weight:700;font-size:9pt;}}
+.totals .final td{{border-top:1.8px solid #222;padding-top:7px;font-size:{10.5 if narrow else 12}pt;font-weight:900;}}
 .footer{{text-align:center;margin-top:10px;padding-top:8px;border-top:1px dashed #555;font-size:8.5pt;font-weight:700;}}
 .footer-note{{font-size:7.5pt;font-weight:400;color:#555;margin-top:3px;}}
 </style></head>
