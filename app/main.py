@@ -207,7 +207,7 @@ class CheckoutDialog(QDialog):
         root.addLayout(form)
         self.discount.valueChanged.connect(self.refresh_total)
         actions=QHBoxLayout()
-        self.print_and_confirm_button=QPushButton(self.tr("طباعة ثم تأكيد البيع","Print & confirm sale"))
+        self.print_and_confirm_button=QPushButton(self.tr("تأكيد البيع وطباعة الوصل","Confirm sale & print receipt"))
         self.print_and_confirm_button.setObjectName("primary")
         self.confirm_button=QPushButton(self.tr("تأكيد بدون طباعة","Confirm without printing"))
         self.cancel_button=QPushButton(self.tr("إلغاء","Cancel"))
@@ -230,7 +230,7 @@ class CheckoutDialog(QDialog):
         return self.discount.value()*100
 class ReceiptPreviewDialog(QDialog):
     def __init__(self, receipt_html, paper_width=80, rtl=True, logo_image=None,
-                 parent=None, printer_name="", printer_available=True):
+                 parent=None, printer_name="", printer_available=True, paper_width_detected=True):
         super().__init__(parent)
         self.rtl=rtl
         self.paper_width=int(paper_width)
@@ -255,10 +255,15 @@ class ReceiptPreviewDialog(QDialog):
         title=QLabel(tr("معاينة الوصل قبل الطباعة","Receipt preview"))
         title.setObjectName("receiptPreviewTitle")
         top_layout.addWidget(title)
-        if self.printer_name:
+        if self.printer_name and paper_width_detected:
             printer_text=tr(
-                f"الطابعة: {self.printer_name}  •  المقاس المكتشف: {self.paper_width}mm",
-                f"Printer: {self.printer_name}  •  Detected width: {self.paper_width}mm"
+                f"الطابعة: {self.printer_name}  •  المقاس المكتشف تلقائياً: {self.paper_width}mm",
+                f"Printer: {self.printer_name}  •  Auto-detected width: {self.paper_width}mm"
+            )
+        elif self.printer_name:
+            printer_text=tr(
+                f"الطابعة: {self.printer_name}  •  لم يعلن التعريف عرض الرول؛ استُخدم {self.paper_width}mm افتراضياً",
+                f"Printer: {self.printer_name}  •  Driver did not report roll width; using {self.paper_width}mm fallback"
             )
         else:
             printer_text=tr(
@@ -1095,7 +1100,8 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         receipt_html=self.build_receipt_html(sale,items,paper_width)
         preview=ReceiptPreviewDialog(
             receipt_html,paper_width,self.rtl,brand_logo_image(),self,
-            printer_name=printer_name,printer_available=printer_available
+            printer_name=printer_name,printer_available=printer_available,
+            paper_width_detected=detected_width in (58,80)
         )
         if preview.exec()!=QDialog.Accepted or not preview.print_requested:
             return
