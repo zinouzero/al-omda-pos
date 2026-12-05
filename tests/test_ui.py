@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton
+from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton, QDialog
 
 from app.database import Database
 from app.branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image
@@ -157,6 +157,33 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             self.window.print_last_receipt()
         print_receipt.assert_called_once_with(completed_id)
 
+    def test_receipt_preview_still_opens_when_windows_has_no_default_printer(self):
+        sale_id=self.db.add_sale(
+            self.current_session,
+            [{"id":None,"name":"شاورما","price_cents":45000,"quantity":1}],
+        )
+        class NullPrinterInfo:
+            def isNull(self):
+                return True
+        with patch("app.main.QPrinterInfo.defaultPrinter",return_value=NullPrinterInfo()):
+            with patch("app.main.ReceiptPreviewDialog") as preview_dialog:
+                preview_dialog.return_value.exec.return_value=QDialog.Rejected
+                self.window.print_sale_receipt(sale_id)
+        preview_dialog.assert_called_once()
+        args,kwargs=preview_dialog.call_args
+        self.assertEqual(args[1],80)
+        self.assertFalse(kwargs["printer_available"])
+
+    def test_unknown_printer_width_is_reported_as_fallback_not_detected(self):
+        html="<html><body>Receipt</body></html>"
+        dialog=ReceiptPreviewDialog(
+            html,80,True,brand_logo_image(),self.window,
+            printer_name="Office printer",printer_available=True,
+            paper_width_detected=False,
+        )
+        self.assertIn("لم يعلن التعريف عرض الرول",dialog.printer_label.text())
+        dialog.reject()
+
     def test_thermal_paper_width_detection_reads_driver_roll_size(self):
         class Size:
             def __init__(self, width, height):
@@ -199,7 +226,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             [{"name":"كولا","price_cents":9000,"quantity":1}],
             9000,500000,True,self.window
         )
-        self.assertEqual(dialog.print_and_confirm_button.text(),"طباعة ثم تأكيد البيع")
+        self.assertEqual(dialog.print_and_confirm_button.text(),"تأكيد البيع وطباعة الوصل")
         self.assertEqual(dialog.confirm_button.text(),"تأكيد بدون طباعة")
         self.assertEqual(dialog.cancel_button.text(),"إلغاء")
         dialog.print_and_confirm_button.click()
