@@ -111,6 +111,8 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertIn("رقم الوصل", html_80)
         self.assertIn("سعر الوحدة", html_80)
         self.assertIn("135.00", html_80)
+        self.assertIn("&nbsp;DA", html_80)
+        self.assertNotIn("دج", html_80)
         self.assertIn("270.00", html_80)
         self.assertIn("240.00", html_80)
         self.assertIn("شاورما دجاج", html_58)
