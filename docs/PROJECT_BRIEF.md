@@ -1,7 +1,7 @@
 # Al Omda POS — Project Brief
 
 ## Purpose
-A simple, offline-first Windows point-of-sale application for Al Omda Shawarma. The first installation is customized for this restaurant, while restaurant identity and menu data remain configurable so the same application can be adapted for another customer.
+A simple, offline-first Windows point-of-sale application. Restaurant branding (name and logo) is embedded by the distributor before delivery and is not editable from customer-facing settings. The distributor can prepare a separately branded build for each restaurant.
 
 ## Product principles
 - Keep the cashier workflow obvious and fast.
@@ -16,7 +16,7 @@ A simple, offline-first Windows point-of-sale application for Al Omda Shawarma. 
 1. **POS / Sales:** category selection, product grid, current order, quantity changes, remove line, total, confirm sale.
 2. **Expenses:** record cash outflows with amount, category, timestamp, and optional note.
 3. **Reports & Archive:** daily, weekly, monthly, yearly summaries and historical day details.
-4. **Settings:** restaurant name/logo, language, categories, products, prices, product images, and backup/restore.
+4. **Settings:** products, categories, prices, product images, appearance/accent color, language, cashier PIN, database integrity check, and backup/restore. Restaurant name and logo are locked branding assets.
 
 Login and opening/closing the cash session should be simple dialogs/workflows, not extra top-level pages.
 
@@ -46,6 +46,6 @@ Login and opening/closing the cash session should be simple dialogs/workflows, n
 ## Open technical decisions
 - Desktop framework and implementation language
 - Database and migration strategy
-- Printing requirements and supported receipt printer
+- Thermal receipt preview and Windows default-printer output (58 mm / 80 mm; physical printer acceptance test still required)
 - Whether multiple cashier accounts are needed later (initial scope: one cashier login)
 - Backup destination and schedule
