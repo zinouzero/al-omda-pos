@@ -894,14 +894,15 @@ class MainWindow(QMainWindow):
     def remove_item(self):
         k=self.selected_cart_item()
         if k:del self.cart[k];self.refresh_cart()
-    def clear_cart(self):
+    def clear_cart(self,confirm=True):
         if not self.cart:return
-        answer=QMessageBox.question(
-            self,self.tr("إفراغ الطلب","Clear order"),
-            self.tr("هل تريد حذف جميع المنتجات من الطلب الحالي؟","Remove all items from the current order?"),
-            QMessageBox.Yes|QMessageBox.No
-        )
-        if answer!=QMessageBox.Yes:return
+        if confirm:
+            answer=QMessageBox.question(
+                self,self.tr("إفراغ الطلب","Clear order"),
+                self.tr("هل تريد حذف جميع المنتجات من الطلب الحالي؟","Remove all items from the current order?"),
+                QMessageBox.Yes|QMessageBox.No
+            )
+            if answer!=QMessageBox.Yes:return
         self.cart.clear()
         self.refresh_cart()
     def confirm_sale(self):
@@ -916,7 +917,7 @@ class MainWindow(QMainWindow):
         if dialog.exec()!=QDialog.Accepted:return
         try:
             sale_id=self.db.add_sale(session["id"],items,discount_cents=dialog.discount_cents)
-            self.last_sale_id=sale_id; self.print_receipt_btn.setEnabled(True); self.clear_cart()
+            self.last_sale_id=sale_id; self.print_receipt_btn.setEnabled(True); self.clear_cart(confirm=False)
             self.refresh_daily_stats(); self.refresh_session(); self.update_report()
             self.notify(self.tr("تم تسجيل البيع بنجاح","Sale recorded successfully"))
             if dialog.print_requested:
