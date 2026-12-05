@@ -399,10 +399,10 @@ class MainWindow(QMainWindow):
         ll.addWidget(self.category_scroll)
         self.category_buttons=[]
         self.product_search=QLineEdit()
-        self.product_search.setPlaceholderText(self.tr("ابحث عن منتج في هذا الصنف...","Search products in this category..."))
+        self.product_search.setPlaceholderText(self.tr("ابحث في جميع المنتجات...","Search all products..."))
         self.product_search.setClearButtonEnabled(True)
         self.product_search.setMinimumHeight(42)
-        self.product_search.textChanged.connect(lambda *_: self.relayout_product_cards())
+        self.product_search.textChanged.connect(lambda *_: self.refresh_product_search())
         ll.addWidget(self.product_search)
         self.products_scroll=QScrollArea()
         self.products_scroll.setWidgetResizable(True)
@@ -880,6 +880,39 @@ class MainWindow(QMainWindow):
             self.empty_products_label.show()
             self.products_grid.setRowStretch(0,1)
 
+    def refresh_product_search(self):
+        query=self.product_search.text().strip().casefold()
+        if not query:
+            self.refresh_products()
+            return
+        products=self.db.products()
+        matches=[p for p in products if query in str(p["name_ar"]).casefold()
+                 or query in str(p["name_en"]).casefold()
+                 or query in str(p["category_ar"]).casefold()]
+        while self.products_grid.count():
+            item=self.products_grid.takeAt(0)
+            if item.widget(): item.widget().deleteLater()
+        self.product_cards=[]
+        for product in matches:
+            name=product["name_ar"]
+            button=QToolButton()
+            button.setText(f"{name}\\n{money(product['price_cents'])}")
+            button.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
+            button.setMinimumSize(245,228)
+            button.setSizePolicy(QSizePolicy.Expanding,QSizePolicy.Fixed)
+            button.setIconSize(QSize(190,126))
+            button.setObjectName("product")
+            button.setToolTip(f"{name} — {product['category_ar']}")
+            if product["image_path"] and Path(product["image_path"]).exists():
+                button.setIcon(QIcon(product["image_path"]))
+            button.clicked.connect(lambda checked=False,item=product: self.add_to_cart(item))
+            self.product_cards.append(button)
+        if not matches:
+            self.search_empty_label.setText(self.tr("ما لقيناش منتج مطابق في كامل القائمة","No matching product found"))
+            self.products_grid.addWidget(self.search_empty_label,0,0,1,4)
+            self.search_empty_label.show()
+        self.relayout_product_cards()
+
     def resizeEvent(self,event):
         super().resizeEvent(event)
         if hasattr(self,"product_cards"):
@@ -897,7 +930,10 @@ class MainWindow(QMainWindow):
         for r,x in enumerate(self.cart.values()):
             line=x["price_cents"]*x["quantity"];total+=line
             for c,v in enumerate([x["name"],str(x["quantity"]),money(line)]):self.cart_table.setItem(r,c,QTableWidgetItem(v))
-        self.total_label.setText(money(total)); self.refresh_daily_stats()
+        self.total_label.setText(money(total))
+        self.checkout.setEnabled(bool(self.cart) and self.db.current_session() is not None)
+        self.clear_cart_button.setEnabled(bool(self.cart))
+        self.refresh_daily_stats()
     def refresh_daily_stats(self):
         if not hasattr(self,"daily_stats"): return
         session=self.db.current_session()
