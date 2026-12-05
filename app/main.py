@@ -506,7 +506,6 @@ class MainWindow(QMainWindow):
         self.expenses_table.setHorizontalHeaderLabels([self.tr("رقم","ID"),self.tr("التاريخ والوقت","Date & time"),self.tr("الصنف","Category"),self.tr("المبلغ","Amount"),self.tr("ملاحظة","Note")])
         self.configure_readonly_table(self.expenses_table)
         self.expenses_table.setColumnWidth(0,70)
-        l.addWidget(self.expenses_table,1)
         period_bar=QHBoxLayout()
         self.expense_period=QComboBox()
         self.expense_period_start=QDateEdit()
@@ -521,6 +520,7 @@ class MainWindow(QMainWindow):
         period_bar.addWidget(self.expense_period_end)
         period_bar.addStretch(1)
         l.addLayout(period_bar)
+        l.addWidget(self.expenses_table,1)
         self.refresh_expenses()
         return page
 
