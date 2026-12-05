@@ -678,8 +678,8 @@ class MainWindow(QMainWindow):
         backup_card_layout.setContentsMargins(18,16,18,16)
         backup_card_layout.addWidget(QLabel(self.tr("النسخ الاحتياطي واسترجاع البيانات","Backup and restore")))
         backup_note=QLabel(self.tr(
-            "تتضمن النسخة قاعدة البيانات وصور المنتجات والشعار. احتفظ بنسخة خارج جهاز الكاشير.",
-            "The backup includes the database, product images and logo. Keep a copy away from the cashier PC."
+            "تتضمن النسخة قاعدة البيانات وصور المنتجات. احتفظ بنسخة خارج جهاز الكاشير.",
+            "The backup includes the database and product images. Keep a copy away from the cashier PC."
         ))
         backup_note.setObjectName("settingsHint")
         backup_note.setWordWrap(True)
@@ -1052,9 +1052,10 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         if not printer_info or printer_info.isNull():
             return None
         name=printer_info.printerName().lower().replace(" ","")
-        if "58mm" in name or "pos58" in name or "xp-58" in name:
+        compact_name="".join(character for character in name if character.isalnum())
+        if any(token in compact_name for token in ("58mm","pos58","xp58","xprinter58","pt58")):
             return 58
-        if "80mm" in name or "pos80" in name or "xp-80" in name:
+        if any(token in compact_name for token in ("80mm","pos80","xp80","xprinter80","pt80")):
             return 80
         try:
             candidates=[]
@@ -1085,6 +1086,8 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         except (TypeError,ValueError):
             saved_width=80
         paper_width=detected_width or (saved_width if saved_width in (58,80) else 80)
+        if detected_width in (58,80):
+            self.db.set_setting("receipt_paper_width",str(detected_width))
         printer_name=printer_info.printerName() if printer_available else ""
 
         sale=details["sale"]
@@ -1100,11 +1103,15 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         try:
             printer=QPrinter(QPrinter.HighResolution)
             printer.setPrinterName(printer_name)
-            paper_height=max(
-                88,
-                76+len(items)*(18 if paper_width==58 else 16)
-                +sum(max(0,(len(str(item["product_name"]))-(17 if paper_width==58 else 28))//22)*4 for item in items)
-            )
+            measure_document=QTextDocument()
+            measure_document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),brand_logo_image())
+            measure_document.setHtml(receipt_html)
+            printable_width_mm=paper_width-4.0
+            printable_width_px=printable_width_mm*96.0/25.4
+            measure_document.setTextWidth(printable_width_px)
+            measure_document.adjustSize()
+            content_height_mm=measure_document.size().height()*25.4/96.0
+            paper_height=max(88,int(content_height_mm+4.0+0.99))
             page_size=QPageSize(
                 QSizeF(float(paper_width),float(paper_height)),
                 QPageSize.Unit.Millimeter,
@@ -1268,6 +1275,8 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
         if QMessageBox.question(self,self.tr("تأكيد إلغاء البيع","Confirm sale void"),self.tr("هل تؤكد إلغاء عملية البيع؟ سيتم تسجيل عكس الحركة في الصندوق.","Confirm voiding this sale? The reversal will be recorded in the cash ledger."))!=QMessageBox.Yes:return
         try:
             amount=self.db.void_sale(sale_id,reason)
+            self.last_sale_id=self.latest_completed_sale_id()
+            self.print_receipt_btn.setEnabled(self.last_sale_id is not None)
             self.notify(self.tr(f"تم إلغاء البيع بقيمة {money(amount)}",f"Sale voided: {money(amount)}"))
             self.update_report();self.refresh_session();self.refresh_daily_stats()
         except ValueError as exc:
