@@ -355,6 +355,21 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         print_receipt.assert_not_called()
         self.assertFalse(self.window.cart)
 
+    def test_cart_has_no_horizontal_scroll_and_fixed_numeric_columns(self):
+        self.assertEqual(self.window.cart_table.horizontalScrollBarPolicy(), Qt.ScrollBarAlwaysOff)
+        self.assertEqual(self.window.cart_table.columnWidth(1), 48)
+        self.assertEqual(self.window.cart_table.columnWidth(2), 92)
+        self.assertEqual(self.window.cart_table.columnWidth(3), 92)
+        self.assertTrue(self.window.cart_table.wordWrap())
+
+    def test_report_and_expense_periods_include_calendar_and_common_ranges(self):
+        expected = ["اليوم", "أمس", "هذا الأسبوع", "الأسبوع الماضي",
+                    "هذا الشهر", "الشهر الماضي", "هذه السنة", "فترة مخصصة"]
+        self.assertEqual([self.window.period.itemText(i) for i in range(8)], expected)
+        self.assertEqual([self.window.expense_period.itemText(i) for i in range(8)], expected)
+        self.assertTrue(self.window.period_start.calendarPopup())
+        self.assertTrue(self.window.expense_period_start.calendarPopup())
+
     def test_pos_cart_controls_have_accessible_tooltips(self):
         buttons=self.window.pages["pos"].findChildren(QPushButton)
         tooltips=[button.toolTip() for button in buttons]
