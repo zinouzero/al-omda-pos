@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt, QTimer, QSize, QSizeF, QMarginsF, QUrl, QObject, QEvent
 from PySide6.QtGui import QFont, QIcon, QTextDocument, QColor, QPainter, QPen, QPixmap, QPageSize, QPageLayout
-from PySide6.QtPrintSupport import QPrinter, QPrintDialog
+from PySide6.QtPrintSupport import QPrinter, QPrinterInfo
 import html
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QColorDialog,
@@ -245,14 +245,17 @@ class ReceiptPreviewDialog(QDialog):
         title=QLabel("معاينة الوصل قبل الطباعة" if rtl else "Preview the receipt before printing")
         title.setObjectName("pageTitle")
         header.addWidget(title,1)
-        header.addWidget(QLabel("مقاس الورق" if rtl else "Paper size"))
         self.paper_width=QComboBox()
-        self.paper_width.addItem("80 mm — طابعة تذاكر" if rtl else "80 mm — Receipt printer",80)
-        self.paper_width.addItem("58 mm — طابعة صغيرة" if rtl else "58 mm — Compact printer",58)
-        self.paper_width.addItem("A4 — ورقة عادية" if rtl else "A4 — Standard paper",-1)
+        self.paper_width.addItem("80 mm",80)
+        self.paper_width.addItem("58 mm",58)
+        self.paper_width.addItem("A4",-1)
         index=self.paper_width.findData(default_width)
         self.paper_width.setCurrentIndex(index if index>=0 else 0)
+        paper_label=QLabel(("مقاس تلقائي: " if rtl else "Auto paper: "))
+        paper_label.setObjectName("receiptPreviewNote")
+        header.addWidget(paper_label)
         header.addWidget(self.paper_width)
+        self.paper_width.setEnabled(False)
         root.addLayout(header)
 
         self.preview_scroll=QScrollArea()
@@ -757,46 +760,62 @@ small{{font-size:7pt;color:#555;}}
         sale_id=int(self.sales_table.item(row,0).text())
         self.print_sale_receipt(sale_id)
 
+    def detect_receipt_paper_width(self,printer_info):
+        """Choose a thermal roll width from the installed default printer driver."""
+        if not printer_info or printer_info.isNull():
+            return 80
+        name=printer_info.printerName().lower()
+        if "58" in name:
+            return 58
+        if "80" in name:
+            return 80
+        try:
+            supported=printer_info.supportedPageSizes()
+            widths=[]
+            for page in supported:
+                size=page.size(QPageSize.Unit.Millimeter)
+                width=min(size.width(),size.height())
+                if 45 <= width <= 90:
+                    widths.append(width)
+            if widths:
+                closest=min(widths,key=lambda value:min(abs(value-58),abs(value-80)))
+                return 58 if abs(closest-58)<abs(closest-80) else 80
+        except (AttributeError,TypeError,ValueError):
+            pass
+        return 80
+
     def print_sale_receipt(self,sale_id):
         details=self.db.sale_details(sale_id)
         if not details:
             QMessageBox.warning(self,self.tr("الطباعة","Printing"),self.tr("الوصل غير موجود","Receipt not found")); return
+        printer_info=QPrinterInfo.defaultPrinter()
+        if not printer_info or printer_info.isNull():
+            QMessageBox.warning(self,self.tr("لا توجد طابعة افتراضية","No default printer"),self.tr("ثبت تعريف الطابعة واجعلها الطابعة الافتراضية في Windows، ثم أعد المحاولة.","Install the printer driver and set it as the Windows default printer, then try again.")); return
+        paper_width=self.detect_receipt_paper_width(printer_info)
         sale=details["sale"]
         items=details["items"]
-        try:
-            default_width=int(self.db.setting("receipt_paper_width","80"))
-        except (TypeError,ValueError):
-            default_width=80
-        if default_width not in (58,80,-1):default_width=80
         html_by_width={width:self.build_receipt_html(sale,items,width) for width in (58,80,-1)}
-        preview=ReceiptPreviewDialog(html_by_width,default_width,self.rtl,brand_logo_image(),self)
-        if preview.exec()!=QDialog.Accepted:return
-        paper_width=preview.paper_width.currentData()
         self.db.set_setting("receipt_paper_width",str(paper_width))
+        preview=ReceiptPreviewDialog(html_by_width,paper_width,self.rtl,brand_logo_image(),self)
+        if preview.exec()!=QDialog.Accepted:return
 
         printer=QPrinter(QPrinter.HighResolution)
-        if paper_width in (58,80):
-            paper_height=max(90,72+len(items)*16)
-            page_size=QPageSize(
-                QSizeF(float(paper_width),float(paper_height)),
-                QPageSize.Unit.Millimeter,
-                f"Al Omda receipt {paper_width}mm",
-                QPageSize.SizeMatchPolicy.ExactMatch,
-            )
-            layout=QPageLayout(
-                page_size,
-                QPageLayout.Orientation.Portrait,
-                QMarginsF(2.0,3.0,2.0,3.0),
-                QPageLayout.Unit.Millimeter,
-            )
-            printer.setPageLayout(layout)
-            printer.setResolution(203)
-        else:
-            printer.setPageSize(QPageSize(QPageSize.PageSizeId.A4))
-
-        dialog=QPrintDialog(printer,self)
-        dialog.setWindowTitle(self.tr("إرسال الوصل إلى الطابعة","Send receipt to printer"))
-        if dialog.exec()!=QPrintDialog.Accepted:return
+        printer.setPrinterName(printer_info.printerName())
+        paper_height=max(100,82+len(items)*19+sum(max(0,(len(str(item.get("product_name","")))-18)//24)*5 for item in items))
+        page_size=QPageSize(
+            QSizeF(float(paper_width),float(paper_height)),
+            QPageSize.Unit.Millimeter,
+            f"Al Omda receipt {paper_width}mm",
+            QPageSize.SizeMatchPolicy.ExactMatch,
+        )
+        layout=QPageLayout(
+            page_size,
+            QPageLayout.Orientation.Portrait,
+            QMarginsF(2.0,2.0,2.0,2.0),
+            QPageLayout.Unit.Millimeter,
+        )
+        printer.setPageLayout(layout)
+        printer.setResolution(203)
 
         document=QTextDocument()
         document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),brand_logo_image())
@@ -804,7 +823,7 @@ small{{font-size:7pt;color:#555;}}
         page_rect=printer.pageRect(QPrinter.Unit.Point)
         document.setPageSize(QSizeF(page_rect.width(),page_rect.height()))
         document.print(printer)
-        self.notify(self.tr(f"تم إرسال وصل العملية رقم {sale_id} إلى الطابعة",f"Receipt for sale #{sale_id} sent to printer"))
+        self.notify(self.tr(f"تم إرسال وصل العملية رقم {sale_id} إلى {printer_info.printerName()}",f"Receipt for sale #{sale_id} sent to {printer_info.printerName()}"))
     def refresh_expenses(self):
         if not hasattr(self,"expenses_table"):return
         rows=self.db.recent_expenses(200)
