@@ -425,7 +425,9 @@ class MainWindow(QMainWindow):
         self.total_label=QLabel("0.00 DA"); self.total_label.setObjectName("total"); cl.addWidget(self.total_label)
         self.checkout=QPushButton(self.tr("تأكيد البيع","Confirm sale")); self.checkout.setObjectName("primary"); self.checkout.clicked.connect(self.confirm_sale); cl.addWidget(self.checkout)
         self.print_receipt_btn=QPushButton(self.tr("إعادة طباعة آخر وصل","Reprint last receipt")); self.print_receipt_btn.setEnabled(False); self.print_receipt_btn.clicked.connect(self.print_last_receipt); cl.addWidget(self.print_receipt_btn)
-        clear=QPushButton(self.tr("إفراغ الطلب","Clear order")); clear.clicked.connect(self.clear_cart); cl.addWidget(clear)
+        self.clear_cart_button=QPushButton(self.tr("إفراغ الطلب","Clear order"))
+        self.clear_cart_button.clicked.connect(lambda *_: self.clear_cart())
+        cl.addWidget(self.clear_cart_button)
         row.addWidget(cartpanel,2); return page
 
     def build_expenses(self):
