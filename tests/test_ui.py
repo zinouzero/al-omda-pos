@@ -52,6 +52,9 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             [category["name_ar"] for category in categories],
         )
         self.assertTrue(self.window.category_buttons[0].isChecked())
+        self.assertGreaterEqual(self.window.category_buttons[0].minimumWidth(),148)
+        self.assertEqual(self.window.category_scroll.verticalScrollBarPolicy(),self.window.category_scroll.ScrollBarAlwaysOff)
+        self.assertEqual(self.window.category_scroll.horizontalScrollBarPolicy(),self.window.category_scroll.ScrollBarAsNeeded)
 
     def test_product_cards_expand_and_reflow_for_available_width(self):
         category_id = self.db.categories()[0]["id"]
