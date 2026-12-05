@@ -858,6 +858,9 @@ class MainWindow(QMainWindow):
             self.products_grid.setColumnStretch(col,1 if col<columns else 0)
         query=self.product_search.text().strip().casefold() if hasattr(self,"product_search") else ""
         visible_cards=[button for button in self.product_cards if query in button.toolTip().casefold()]
+        self.search_empty_label.hide()
+        if self.empty_products_label:
+            self.empty_products_label.hide()
         for button in self.product_cards:
             button.hide()
         if visible_cards:
@@ -870,9 +873,11 @@ class MainWindow(QMainWindow):
         elif self.product_cards and query:
             self.search_empty_label.setText(self.tr("ما لقيناش منتج بهذا الاسم في الصنف الحالي","No products match this search in the current category"))
             self.products_grid.addWidget(self.search_empty_label,0,0,1,columns)
+            self.search_empty_label.show()
             self.products_grid.setRowStretch(0,1)
         elif self.empty_products_label:
             self.products_grid.addWidget(self.empty_products_label,0,0,1,columns)
+            self.empty_products_label.show()
             self.products_grid.setRowStretch(0,1)
 
     def resizeEvent(self,event):
