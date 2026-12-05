@@ -6,7 +6,7 @@ from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton, QDialog
+from PySide6.QtWidgets import QApplication, QTableWidget, QLabel, QTabWidget, QPushButton, QDialog, QMessageBox
 from PySide6.QtCore import QUrl
 from PySide6.QtGui import QTextDocument
 
@@ -274,6 +274,18 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             "price_cents":product["price_cents"],"quantity":2
         }
         return product
+
+    def test_manual_clear_cart_requires_confirmation(self):
+        self.window.cart[99]={
+            "id":99,"name":"منتج تجريبي","price_cents":10000,"quantity":1
+        }
+        with patch("app.main.QMessageBox.question",return_value=QMessageBox.No) as ask:
+            self.window.clear_cart_button.click()
+        ask.assert_called_once()
+        self.assertIn(99,self.window.cart)
+        with patch("app.main.QMessageBox.question",return_value=QMessageBox.Yes):
+            self.window.clear_cart_button.click()
+        self.assertFalse(self.window.cart)
 
     def test_confirm_and_print_records_sale_before_opening_receipt(self):
         self._prepare_checkout_cart()
