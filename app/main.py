@@ -381,6 +381,46 @@ class MainWindow(QMainWindow):
         l=QLabel(text); l.setObjectName("pageTitle"); return l
     def tr(self,ar,en): return ar if self.rtl else en
 
+    def selected_period_dates(self,combo,start_picker,end_picker):
+        today=date.today()
+        index=combo.currentIndex()
+        if index==0: start=end=today
+        elif index==1: start=end=today-timedelta(days=1)
+        elif index==2:
+            start=today-timedelta(days=today.weekday()); end=today
+        elif index==3:
+            this_monday=today-timedelta(days=today.weekday())
+            start=this_monday-timedelta(days=7); end=this_monday-timedelta(days=1)
+        elif index==4: start=today.replace(day=1); end=today
+        elif index==5:
+            first=today.replace(day=1); end=first-timedelta(days=1); start=end.replace(day=1)
+        elif index==6: start=today.replace(month=1,day=1); end=today
+        else:
+            start=date.fromisoformat(start_picker.date().toString("yyyy-MM-dd"))
+            end=date.fromisoformat(end_picker.date().toString("yyyy-MM-dd"))
+            if end<start: start,end=end,start
+        return start.isoformat(),end.isoformat()
+
+    def setup_period_picker(self,combo,start_picker,end_picker):
+        combo.addItems([
+            self.tr("اليوم","Today"),self.tr("أمس","Yesterday"),
+            self.tr("هذا الأسبوع","This week"),self.tr("الأسبوع الماضي","Last week"),
+            self.tr("هذا الشهر","This month"),self.tr("الشهر الماضي","Last month"),
+            self.tr("هذه السنة","This year"),self.tr("فترة مخصصة","Custom range")
+        ])
+        for picker in (start_picker,end_picker):
+            picker.setCalendarPopup(True)
+            picker.setDisplayFormat("dd/MM/yyyy")
+            picker.setDate(QDate.currentDate())
+            picker.setMinimumWidth(125)
+        start_picker.setToolTip(self.tr("من تاريخ","Start date"))
+        end_picker.setToolTip(self.tr("إلى تاريخ","End date"))
+        start_picker.hide(); end_picker.hide()
+        combo.currentIndexChanged.connect(lambda index: (
+            start_picker.setVisible(index==7),
+            end_picker.setVisible(index==7)
+        ))
+
     def notify(self,message,timeout=4500):
         self.statusBar().showMessage(str(message),timeout)
 
@@ -467,6 +507,20 @@ class MainWindow(QMainWindow):
         self.configure_readonly_table(self.expenses_table)
         self.expenses_table.setColumnWidth(0,70)
         l.addWidget(self.expenses_table,1)
+        period_bar=QHBoxLayout()
+        self.expense_period=QComboBox()
+        self.expense_period_start=QDateEdit()
+        self.expense_period_end=QDateEdit()
+        self.setup_period_picker(self.expense_period,self.expense_period_start,self.expense_period_end)
+        self.expense_period.currentIndexChanged.connect(lambda *_: self.refresh_expenses())
+        self.expense_period_start.dateChanged.connect(lambda *_: self.refresh_expenses())
+        self.expense_period_end.dateChanged.connect(lambda *_: self.refresh_expenses())
+        period_bar.addWidget(QLabel(self.tr("عرض المصاريف حسب الفترة","Expense date range")))
+        period_bar.addWidget(self.expense_period)
+        period_bar.addWidget(self.expense_period_start)
+        period_bar.addWidget(self.expense_period_end)
+        period_bar.addStretch(1)
+        l.addLayout(period_bar)
         self.refresh_expenses()
         return page
 
@@ -474,9 +528,14 @@ class MainWindow(QMainWindow):
         page=QWidget(); root=QVBoxLayout(page); root.setSpacing(12)
         root.addWidget(self.title(self.tr("التقارير والأرشيف","Reports & archive")))
         bar=QHBoxLayout(); self.period=QComboBox()
-        for ar,en in [("اليوم","Today"),("هذا الأسبوع","This week"),("هذا الشهر","This month"),("هذه السنة","This year")]: self.period.addItem(self.tr(ar,en))
-        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(lambda *_: self.update_report()); self.period.currentIndexChanged.connect(lambda *_: self.update_report())
-        bar.addWidget(QLabel(self.tr("الفترة","Period"))); bar.addWidget(self.period); bar.addWidget(run); bar.addStretch(); root.addLayout(bar)
+        self.period_start=QDateEdit(); self.period_end=QDateEdit()
+        self.setup_period_picker(self.period,self.period_start,self.period_end)
+        run=QPushButton(self.tr("تحديث التقرير","Refresh report")); run.clicked.connect(lambda *_: self.update_report())
+        self.period.currentIndexChanged.connect(lambda *_: self.update_report())
+        self.period_start.dateChanged.connect(lambda *_: self.update_report())
+        self.period_end.dateChanged.connect(lambda *_: self.update_report())
+        bar.addWidget(QLabel(self.tr("الفترة","Period"))); bar.addWidget(self.period)
+        bar.addWidget(self.period_start); bar.addWidget(self.period_end); bar.addWidget(run); bar.addStretch(); root.addLayout(bar)
         self.report_tabs=QTabWidget(); self.report_tabs.setDocumentMode(True); root.addWidget(self.report_tabs,1)
 
         summary_page=QWidget(); summary=QVBoxLayout(summary_page); summary.setSpacing(14)
@@ -1272,7 +1331,8 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.32
 
     def refresh_expenses(self):
         if not hasattr(self,"expenses_table"):return
-        rows=self.db.recent_expenses(200)
+        start,end=self.selected_period_dates(self.expense_period,self.expense_period_start,self.expense_period_end)
+        rows=self.db.report_expenses(start,end)
         self.expenses_table.setRowCount(len(rows))
         for i,x in enumerate(rows):
             category_names={"أجور العمال":"Staff wages","مشتريات ولوازم":"Purchases and supplies","كهرباء وماء":"Utilities","تنظيف":"Cleaning","صيانة":"Maintenance","أخرى":"Other"}
@@ -1304,12 +1364,7 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.32
 
     def update_report(self):
         if not hasattr(self,"sales_metric"): return
-        today=date.today(); idx=self.period.currentIndex()
-        if idx==0: start=end=today
-        elif idx==1: start=today-timedelta(days=today.weekday()); end=today
-        elif idx==2: start=today.replace(day=1); end=today
-        else: start=today.replace(month=1,day=1); end=today
-        start_text=start.isoformat(); end_text=end.isoformat()
+        start_text,end_text=self.selected_period_dates(self.period,self.period_start,self.period_end)
         report=self.db.report(start_text,end_text)
         nl=chr(10)
         self.sales_metric.setText(self.tr("المبيعات","Sales")+nl+self.tr("اضغط لعرض المنتجات المباعة","Open products sold")+nl+money(report["sales"]))
