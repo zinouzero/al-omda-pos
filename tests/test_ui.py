@@ -254,6 +254,13 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             self.assertFalse(table.verticalHeader().isVisible())
             self.assertEqual(table.editTriggers(), QTableWidget.NoEditTriggers)
 
+    def test_cash_session_archive_includes_open_and_close_timestamps(self):
+        self.assertEqual(self.window.sessions_table.columnCount(),10)
+        self.assertEqual(self.window.sessions_table.horizontalHeaderItem(2).text(),"تاريخ الإغلاق")
+        self.assertEqual(self.window.sessions_table.item(0,2).text(),"—")
+        closed_at=self.window.sessions_table.item(1,2).text()
+        self.assertRegex(closed_at,r"\d{2}/\d{2}/\d{4} — \d{2}:\d{2}:\d{2}")
+
     def test_dashboard_shows_four_separate_current_session_amounts(self):
         self.assertIn("رقم 2", self.window.cash_session_heading.text())
         self.assertEqual(self.window.cash_opening_value.text(), "5,000.00 DA")
