@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -24,7 +25,7 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.db = Database(Path(self.temp.name) / "ui.sqlite3")
         previous = self.db.open_session(7_000_000)
         self.db.close_session(previous, 7_000_000)
-        self.db.open_session(500_000)
+        self.current_session = self.db.open_session(500_000)
         self.window = MainWindow(self.db)
         self.app.processEvents()
 
@@ -64,29 +65,38 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.window.relayout_product_cards()
         self.assertEqual(self.window.products_grid.count(), 3)
 
-    def test_receipt_preview_switches_between_58mm_80mm_and_a4(self):
-        previews = {
-            58: "<html><body>58 mm ticket preview</body></html>",
-            80: "<html><body>80 mm ticket preview</body></html>",
-            -1: "<html><body>A4 receipt preview</body></html>",
-        }
-        dialog = ReceiptPreviewDialog(previews, 80, True, brand_logo_image(), self.window)
-        self.assertEqual(dialog.paper_width.currentData(), 80)
-        self.assertIn("80 mm ticket preview", dialog.preview.toHtml())
-        dialog.paper_width.setCurrentIndex(dialog.paper_width.findData(58))
-        self.assertEqual(dialog.paper_width.currentData(), 58)
-        self.assertIn("58 mm ticket preview", dialog.preview.toHtml())
-        dialog.paper_width.setCurrentIndex(dialog.paper_width.findData(-1))
-        self.assertEqual(dialog.paper_width.currentData(), -1)
-        self.assertIn("A4 receipt preview", dialog.preview.toHtml())
+    def test_receipt_preview_opens_without_printer_and_disables_print(self):
+        html = "<html><body><table><tr><td>Thermal receipt</td></tr></table></body></html>"
+        dialog = ReceiptPreviewDialog(
+            html, 58, True, brand_logo_image(), self.window,
+            printer_name="", printer_available=False,
+        )
+        self.assertEqual(dialog.paper_width, 58)
+        self.assertIn("Thermal receipt", dialog.preview.toHtml())
+        self.assertFalse(dialog.print_button.isEnabled())
+        self.assertIn("لم يتم العثور على طابعة", dialog.printer_label.text())
+        dialog.request_print()
+        self.assertFalse(dialog.print_requested)
         dialog.reject()
 
-    def test_receipt_html_contains_brand_logo_order_lines_and_totals(self):
+    def test_receipt_preview_print_action_accepts_when_printer_is_available(self):
+        html = "<html><body>Receipt ready</body></html>"
+        dialog = ReceiptPreviewDialog(
+            html, 80, True, brand_logo_image(), self.window,
+            printer_name="Thermal POS 80mm", printer_available=True,
+        )
+        self.assertTrue(dialog.print_button.isEnabled())
+        dialog.print_button.click()
+        self.assertTrue(dialog.print_requested)
+        self.assertEqual(dialog.result(), dialog.Accepted)
+
+    def test_receipt_html_uses_aligned_80mm_table_and_compact_58mm_items(self):
         sale = {
             "id": 17,
             "created_at": "2026-12-04T17:35:42",
             "total_cents": 24_000,
             "discount_cents": 3_000,
+            "status": "completed",
         }
         items = [{
             "product_name": "شاورما دجاج",
@@ -98,11 +108,74 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         html_58 = self.window.build_receipt_html(sale, items, 58)
         self.assertIn("brand-logo", html_80)
         self.assertIn(BRAND_NAME_AR, html_80)
-        self.assertIn("رقم الوصل: ", html_80)
-        self.assertIn("270.00 DA", html_80)
-        self.assertIn("240.00 DA", html_80)
+        self.assertIn("رقم الوصل", html_80)
+        self.assertIn("سعر الوحدة", html_80)
+        self.assertIn("135.00", html_80)
+        self.assertIn("270.00", html_80)
+        self.assertIn("240.00", html_80)
         self.assertIn("شاورما دجاج", html_58)
-        self.assertIn("سعر الوحدة: ", html_58)
+        self.assertIn("2</span> ×", html_58)
+        self.assertIn("135.00", html_58)
+        self.assertNotIn("display:flex", html_58)
+        self.assertNotIn("display:flex", html_80)
+        self.assertIn("04/12/2026", html_80)
+        self.assertIn("17:35:42", html_80)
+
+    def test_voided_sale_receipt_is_visibly_marked(self):
+        sale = {
+            "id": 9,
+            "created_at": "2026-12-04T17:35:42",
+            "total_cents": 1000,
+            "discount_cents": 0,
+            "status": "voided",
+        }
+        html = self.window.build_receipt_html(sale, [], 80)
+        self.assertIn("عملية بيع ملغاة", html)
+
+    def test_archive_print_action_uses_the_selected_sale_id(self):
+        sale_id = self.db.add_sale(
+            self.current_session,
+            [{"id": None, "name": "شاورما", "price_cents": 45000, "quantity": 1}],
+        )
+        self.window.update_report()
+        self.window.sales_table.selectRow(0)
+        with patch.object(self.window, "print_sale_receipt") as print_receipt:
+            self.window.print_selected_sale_receipt()
+        print_receipt.assert_called_once_with(sale_id)
+
+    def test_last_receipt_skips_newer_voided_sales(self):
+        completed_id = self.db.add_sale(
+            self.current_session,
+            [{"id": None, "name": "شاورما", "price_cents": 45000, "quantity": 1}],
+        )
+        voided_id = self.db.add_sale(
+            self.current_session,
+            [{"id": None, "name": "مشروب", "price_cents": 10000, "quantity": 1}],
+        )
+        self.db.void_sale(voided_id, "Test void")
+        with patch.object(self.window, "print_sale_receipt") as print_receipt:
+            self.window.print_last_receipt()
+        print_receipt.assert_called_once_with(completed_id)
+
+    def test_thermal_paper_width_detection_reads_driver_roll_size(self):
+        class Size:
+            def __init__(self, width, height):
+                self._width, self._height = width, height
+            def width(self):
+                return self._width
+            def height(self):
+                return self._height
+        class Page:
+            def size(self, unit):
+                return Size(80.0, 180.0)
+        class PrinterInfo:
+            def isNull(self):
+                return False
+            def printerName(self):
+                return "Generic Thermal Printer"
+            def supportedPageSizes(self):
+                return [Page()]
+        self.assertEqual(self.window.detect_receipt_paper_width(PrinterInfo()), 80)
 
     def test_reports_have_named_separate_tabs_and_readonly_tables(self):
         self.assertEqual(self.window.report_tabs.count(), 4)
