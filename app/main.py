@@ -1357,16 +1357,29 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
                     cell.setTextAlignment(Qt.AlignCenter)
                 self.sessions_table.setItem(i,j,cell)
 
-        sales=self.db.recent_sales(200); self.sales_table.setRowCount(len(sales))
+        self.refresh_sales_archive()
+
+    def refresh_sales_archive(self):
+        if not hasattr(self,"sales_table"):
+            return
+        query=self.sales_search.text().strip() if hasattr(self,"sales_search") else ""
+        sales=self.db.sales_history(query)
+        self.sales_table.setRowCount(len(sales))
         for i,sale in enumerate(sales):
-            status=self.tr("مكتملة","Completed") if sale["status"]=="completed" else self.tr("ملغاة","Voided")
+            status_labels={
+                "completed":self.tr("مكتملة","Completed"),
+                "voided":self.tr("ملغاة","Voided"),
+                "refunded":self.tr("مسترجعة","Refunded"),
+            }
+            status=status_labels.get(sale["status"],str(sale["status"]))
             values=(str(sale["id"]),display_timestamp(sale["created_at"]),money(sale["total_cents"]),status)
             for j,value in enumerate(values):
                 cell=QTableWidgetItem(value)
                 if j in (0,2): cell.setTextAlignment(Qt.AlignCenter)
                 if j==3:
                     cell.setTextAlignment(Qt.AlignCenter)
-                    cell.setForeground(QColor("#39B879" if sale["status"]=="completed" else "#E45B61"))
+                    color={"completed":"#39B879","voided":"#E45B61","refunded":"#E5A93D"}.get(sale["status"],"#ADB4BE")
+                    cell.setForeground(QColor(color))
                 self.sales_table.setItem(i,j,cell)
         self.filter_sales_archive()
 
@@ -1374,10 +1387,16 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.4;
         if not hasattr(self,"sales_table") or not hasattr(self,"sales_search"):
             return
         query=self.sales_search.text().strip().casefold()
-        for row in range(self.sales_table.rowCount()):
-            values=[self.sales_table.item(row,col).text() if self.sales_table.item(row,col) else ""
-                    for col in range(self.sales_table.columnCount())]
-            self.sales_table.setRowHidden(row,bool(query) and query not in " ".join(values).casefold())
+        if query:
+            # The database query fetches matching records across the complete archive.
+            # Keep this final pass for localized status text and formatted timestamps.
+            for row in range(self.sales_table.rowCount()):
+                values=[self.sales_table.item(row,col).text() if self.sales_table.item(row,col) else ""
+                        for col in range(self.sales_table.columnCount())]
+                self.sales_table.setRowHidden(row,query not in " ".join(values).casefold())
+        else:
+            for row in range(self.sales_table.rowCount()):
+                self.sales_table.setRowHidden(row,False)
 
     def show_sale_details(self):
         row=self.sales_table.currentRow()
