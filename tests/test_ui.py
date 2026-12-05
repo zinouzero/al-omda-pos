@@ -1,7 +1,7 @@
 import os
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, MagicMock
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -264,6 +264,44 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         dialog.print_and_confirm_button.click()
         self.assertTrue(dialog.print_requested)
         self.assertEqual(dialog.result(),dialog.Accepted)
+
+    def _prepare_checkout_cart(self):
+        category_id=self.db.categories()[0]["id"]
+        self.db.save_product(None,category_id,"شاورما","Shawarma",45000)
+        product=self.db.products(category_id)[0]
+        self.window.cart[product["id"]]={
+            "id":product["id"],"name":product["name_ar"],
+            "price_cents":product["price_cents"],"quantity":2
+        }
+        return product
+
+    def test_confirm_and_print_records_sale_before_opening_receipt(self):
+        self._prepare_checkout_cart()
+        checkout=MagicMock()
+        checkout.exec.return_value=QDialog.Accepted
+        checkout.discount_cents=0
+        checkout.print_requested=True
+        with patch("app.main.CheckoutDialog",return_value=checkout):
+            with patch.object(self.window,"print_sale_receipt") as print_receipt:
+                self.window.confirm_sale()
+        sale=self.db.recent_sales(1)[0]
+        self.assertEqual(sale["status"],"completed")
+        print_receipt.assert_called_once_with(sale["id"])
+        self.assertFalse(self.window.cart)
+
+    def test_confirm_without_print_records_sale_without_opening_receipt(self):
+        self._prepare_checkout_cart()
+        checkout=MagicMock()
+        checkout.exec.return_value=QDialog.Accepted
+        checkout.discount_cents=0
+        checkout.print_requested=False
+        with patch("app.main.CheckoutDialog",return_value=checkout):
+            with patch.object(self.window,"print_sale_receipt") as print_receipt:
+                self.window.confirm_sale()
+        sale=self.db.recent_sales(1)[0]
+        self.assertEqual(sale["status"],"completed")
+        print_receipt.assert_not_called()
+        self.assertFalse(self.window.cart)
 
     def test_pos_cart_controls_have_accessible_tooltips(self):
         buttons=self.window.pages["pos"].findChildren(QPushButton)
