@@ -299,7 +299,8 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(self.window.cash_sales_value.text(), "0.00 DA")
         self.assertEqual(self.window.cash_expenses_value.text(), "0.00 DA")
         self.assertEqual(self.window.cash_expected_value.text(), "5,000.00 DA")
-        self.assertNotIn("70,000.00 DA", self.window.cash_summary.text() if hasattr(self.window.cash_summary, "text") else "")
+        displayed_cash_values=" ".join(value.text() for value in self.window.cash_metric_values.values())
+        self.assertNotIn("70,000.00 DA",displayed_cash_values)
 
     def test_sales_kpi_opens_products_sold_tab(self):
         self.window.sales_metric.click()
