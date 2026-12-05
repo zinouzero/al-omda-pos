@@ -184,7 +184,10 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
             [{"id": None, "name": "شاورما", "price_cents": 45000, "quantity": 1}],
         )
         self.window.update_report()
-        self.window.sales_table.selectRow(0)
+        self.assertEqual(self.window.sales_table.rowCount(), 1)
+        self.window.sales_table.setCurrentCell(0, 0)
+        self.app.processEvents()
+        self.assertEqual(self.window.sales_table.currentRow(), 0)
         with patch.object(self.window, "print_sale_receipt") as print_receipt:
             self.window.print_selected_sale_receipt()
         print_receipt.assert_called_once_with(sale_id)
