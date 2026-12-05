@@ -56,6 +56,27 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertEqual(self.window.category_scroll.verticalScrollBarPolicy(),self.window.category_scroll.ScrollBarAlwaysOff)
         self.assertEqual(self.window.category_scroll.horizontalScrollBarPolicy(),self.window.category_scroll.ScrollBarAsNeeded)
 
+    def test_pos_product_search_filters_live_within_selected_category(self):
+        category_id = self.db.categories()[0]["id"]
+        self.db.save_product(None, category_id, "شاورما دجاج", "Chicken shawarma", 45000)
+        self.db.save_product(None, category_id, "شاورما لحم", "Meat shawarma", 55000)
+        self.db.save_product(None, category_id, "بطاطا", "Fries", 20000)
+        self.window.refresh_products()
+        self.window.product_search.setText("بطاطا")
+        self.window.relayout_product_cards()
+        visible = [
+            card for card in self.window.product_cards
+            if not card.isHidden()
+        ]
+        self.assertEqual(len(visible), 1)
+        self.assertEqual(visible[0].toolTip(), "بطاطا")
+        self.window.product_search.clear()
+        self.window.relayout_product_cards()
+        self.assertEqual(
+            len([card for card in self.window.product_cards if not card.isHidden()]),
+            3,
+        )
+
     def test_product_cards_expand_and_reflow_for_available_width(self):
         category_id = self.db.categories()[0]["id"]
         self.db.save_product(None, category_id, "شاورما دجاج", "Chicken shawarma", 45000)
@@ -118,8 +139,8 @@ class POSUserInterfaceSmokeTests(unittest.TestCase):
         self.assertIn("رقم الوصل", html_80)
         self.assertIn("سعر الوحدة", html_80)
         self.assertIn("135.00", html_80)
-        self.assertIn("&nbsp;DA", html_80)
-        self.assertNotIn("دج", html_80)
+        self.assertIn("دج", html_80)
+        self.assertIn("unicode-bidi:isolate", html_80)
         self.assertIn("270.00", html_80)
         self.assertIn("240.00", html_80)
         self.assertIn("شاورما دجاج", html_58)
