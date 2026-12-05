@@ -898,7 +898,7 @@ class MainWindow(QMainWindow):
         value=int(cents)
         whole,fraction=divmod(abs(value),100)
         sign="-" if value<0 else ""
-        currency="دج" if self.rtl else "DA"
+        currency="DA"
         # Keep the number and currency together and force a left-to-right number run.
         return f"<span class='money' dir='ltr'>\u200e{sign}{whole:,}.{fraction:02d}&nbsp;{currency}\u200e</span>"
 
