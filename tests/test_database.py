@@ -124,6 +124,17 @@ class DatabaseWorkflowTests(unittest.TestCase):
                 self.db.add_sale(sid, item, discount_cents=discount)
         self.assertEqual(self.db.session_order_count(sid), 0)
 
+    def test_latest_completed_sale_lookup_skips_newer_voided_sales(self):
+        sid=self.db.open_session(10000)
+        first=self.db.add_sale(sid,[{
+            "id":None,"name":"First","price_cents":1000,"quantity":1
+        }])
+        second=self.db.add_sale(sid,[{
+            "id":None,"name":"Second","price_cents":2000,"quantity":1
+        }])
+        self.db.void_sale(second,"Cancelled after checkout")
+        self.assertEqual(self.db.latest_completed_sale_id(),first)
+
     def test_void_sale_records_reversal_in_cash_ledger(self):
         sid = self.db.open_session(1000)
         sale_id = self.db.add_sale(sid, [{"id": None, "name": "Tea", "price_cents": 500, "quantity": 2}])
