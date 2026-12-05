@@ -236,6 +236,7 @@ class ReceiptPreviewDialog(QDialog):
         self.paper_width=int(paper_width)
         self.printer_name=str(printer_name or "")
         self.print_available=bool(printer_available)
+        self.logo_image=logo_image
         self.print_requested=False
         tr=lambda ar,en: ar if rtl else en
         self.setWindowTitle(tr("معاينة الوصل","Receipt preview"))
@@ -328,6 +329,8 @@ class ReceiptPreviewDialog(QDialog):
         self.preview.setFixedWidth(preview_width)
         self.preview.setHtml(receipt_html)
         document=self.preview.document()
+        if self.logo_image is not None:
+            document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),self.logo_image)
         document.setTextWidth(preview_width-22)
         document.adjustSize()
         content_height=max(280,int(document.size().height())+26)
@@ -1136,8 +1139,8 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
             printer.setResolution(203)
 
             document=QTextDocument()
-            document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),brand_logo_image())
             document.setHtml(receipt_html)
+            document.addResource(QTextDocument.ImageResource,QUrl("brand-logo"),brand_logo_image())
             page_rect=printer.pageRect(QPrinter.Unit.Point)
             document.setPageSize(QSizeF(page_rect.width(),page_rect.height()))
             document.print(printer)
