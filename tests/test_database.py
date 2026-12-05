@@ -250,6 +250,20 @@ class DatabaseWorkflowTests(unittest.TestCase):
         restored_logo = Path(self.db.setting("logo_path"))
         self.assertTrue(restored_logo.exists())
         self.assertEqual(restored_logo.read_bytes(), b"logo-content")
+    def test_sales_history_returns_more_than_recent_sales_limit(self):
+        sid = self.db.open_session(0)
+        created = []
+        for index in range(205):
+            created.append(self.db.add_sale(sid, [{
+                "id": None, "name": f"Order {index}", "price_cents": 100, "quantity": 1
+            }]))
+        self.assertEqual(len(self.db.recent_sales(200)), 200)
+        history = self.db.sales_history()
+        self.assertEqual(len(history), 205)
+        self.assertEqual(history[0]["id"], created[-1])
+        self.assertEqual(history[-1]["id"], created[0])
+        self.assertEqual([row["id"] for row in self.db.sales_history(str(created[0]))], [created[0]])
+
 
 if __name__ == "__main__":
     unittest.main()
