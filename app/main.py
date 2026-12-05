@@ -858,8 +858,11 @@ class MainWindow(QMainWindow):
             self.products_grid.setColumnStretch(col,1 if col<columns else 0)
         query=self.product_search.text().strip().casefold() if hasattr(self,"product_search") else ""
         visible_cards=[button for button in self.product_cards if query in button.toolTip().casefold()]
+        for button in self.product_cards:
+            button.hide()
         if visible_cards:
             for index,button in enumerate(visible_cards):
+                button.show()
                 self.products_grid.addWidget(button,index//columns,index%columns)
             rows=(len(visible_cards)+columns-1)//columns
             for row in range(rows):
