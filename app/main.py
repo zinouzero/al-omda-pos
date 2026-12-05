@@ -972,7 +972,7 @@ class MainWindow(QMainWindow):
         return f"""<!DOCTYPE html>
 <html dir="{direction}">
 <head><meta charset="utf-8"><style>
-body{{width:{content_width}px;margin:0 auto;padding:5px 6px;background:#fff;color:#111;
+body{{width:{content_width-12}px;margin:0 auto;padding:5px 6px;background:#fff;color:#111;
 font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35;}}
 *{{color:#111;}}
 .header{{text-align:center;padding:2px 0 9px;border-bottom:1px dashed #555;}}
@@ -1033,10 +1033,7 @@ font-family:Arial,'Segoe UI',sans-serif;font-size:{font_size}pt;line-height:1.35
 </body></html>"""
 
     def latest_completed_sale_id(self):
-        for sale in self.db.recent_sales(200):
-            if sale["status"]=="completed":
-                return int(sale["id"])
-        return None
+        return self.db.latest_completed_sale_id()
 
     def print_last_receipt(self):
         self.last_sale_id=self.latest_completed_sale_id()
