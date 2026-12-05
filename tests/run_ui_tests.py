@@ -11,7 +11,6 @@ faulthandler.dump_traceback_later(45, repeat=True)
 suite = unittest.defaultTestLoader.discover(
     str(ROOT / "tests"),
     pattern="test_ui.py",
-    top_level_dir=str(ROOT),
 )
 result = unittest.TextTestRunner(verbosity=2).run(suite)
 faulthandler.cancel_dump_traceback_later()
