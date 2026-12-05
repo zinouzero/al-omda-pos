@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QFormLayout, QTabWidget, QToolButton, QHeaderView, QSizePolicy, QTextBrowser
 )
 from .database import Database
-from .branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_pixmap
+from .branding import BRAND_NAME_AR, BRAND_NAME_EN, brand_logo_image, brand_logo_pixmap
 
 ORANGE = "#F28C28"
 BG = "#191A1E"
