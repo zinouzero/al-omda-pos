@@ -1567,7 +1567,6 @@ def main():
     QPushButton:hover{{border:1px solid {ORANGE};background:#3B3D44;}}
     QPushButton:checked{{background:{ORANGE};color:#171717;font-weight:700;}}
     QPushButton#primary{{background:{ORANGE};color:#171717;font-weight:800;padding:15px;}}
-    QPushButton#product{{background:{PANEL};font-size:15px;font-weight:700;padding:12px;}}
     QLineEdit,QSpinBox,QComboBox,QTableWidget,QTabWidget::pane{{background:#22242A;border:1px solid #444750;border-radius:7px;padding:8px;}}
     QTableWidget{{alternate-background-color:#292D35;gridline-color:#3A3F48;selection-background-color:#46566B;selection-color:#FFFFFF;}}
     QTableWidget::item{{padding:10px 9px;border-bottom:1px solid #343943;}}
@@ -1603,7 +1602,6 @@ def main():
     QStatusBar{{background:#202329;color:{TEXT};border-top:1px solid #414650;padding:5px;font-weight:600;}}
     QDialogButtonBox QPushButton{{min-width:112px;min-height:36px;padding:10px 16px;}}
     QMessageBox QPushButton{{min-width:100px;min-height:34px;padding:8px 14px;}}
-    QTableWidget::item{{padding:7px;}}
     QToolButton#product{{background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #343943,stop:1 #252930);border:1px solid #505966;border-radius:15px;padding:14px;font-size:17px;font-weight:800;}}
     QToolButton#product:hover{{border:2px solid {ORANGE};background:#3B424D;}}
     QToolButton#product:pressed{{background:#20242B;border:2px solid {ORANGE};}}
